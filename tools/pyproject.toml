@@ -6,7 +6,6 @@ build-backend = "setuptools.build_meta"
 name = "pharos-gasguard"
 version = "0.1.0"
 description = "Pharos 0x53 native sponsored transaction SDK, 6-stage preflight guard, SponsorRegistry pool monitor, and fee-attribution reconciler"
-readme = "../README.md"
 requires-python = ">=3.10"
 dependencies = [
   "eth-account>=0.13",

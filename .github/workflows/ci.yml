@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+
+jobs:
+  foundry:
+    name: Foundry Contracts & Invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: nightly
+      - name: Install forge-std if missing
+        working-directory: contracts
+        run: |
+          if [ ! -d "lib/forge-std" ]; then
+            forge install foundry-rs/forge-std --no-git
+          fi
+      - name: Run Forge Tests
+        working-directory: contracts
+        run: forge test -vvv
+
+  sdk:
+    name: Python 0x53 SDK & Preflight Guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install SDK and test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ./tools pytest
+      - name: Run Pytest & Golden Vector Check
+        run: |
+          pytest -v tools/tests
+          pharos-gasguard golden-test

@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pharos-gasguard"
+version = "0.1.0"
+description = "Pharos 0x53 native sponsored transaction SDK, 6-stage preflight guard, SponsorRegistry pool monitor, and fee-attribution reconciler"
+readme = "../README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "eth-account>=0.13",
+  "eth-abi>=5.0",
+  "eth-utils>=4.0",
+  "rlp>=4.0",
+  "httpx>=0.27",
+]
+
+[project.scripts]
+pharos-gasguard = "pharos_gasguard.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["pharos_gasguard*"]

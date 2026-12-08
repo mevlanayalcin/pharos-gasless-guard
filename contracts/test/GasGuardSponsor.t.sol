@@ -44,6 +44,10 @@ contract MockSponsorRegistry is ISponsorRegistry {
         return locked[payer];
     }
 
+    function maxGasPriceOf(address payer) external view override returns (uint256) {
+        return maxGasPrices[payer];
+    }
+
     function withdrawalOf(address payer) external view override returns (uint256, uint64) {
         return (pendingAmt[payer], pendingTime[payer]);
     }

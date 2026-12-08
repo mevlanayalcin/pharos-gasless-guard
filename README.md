@@ -1,19 +1,25 @@
 # pharos-gasless-guard
 
-**Track 2 — Preflight Guard, `0x53` SDK & `SponsorRegistry` Pool Monitor (with companion Track 1 `GasGuardSponsor` Solidity Policy Contract)**
+**Dual Python + TypeScript `0x53` Sponsored Transaction Toolkit, 7-Stage Protocol-Exact Preflight Guard, `SponsorRegistry` Prometheus Monitor, Archive Fee-Attribution Reconciler, Companion `GasGuardSponsor` Solidity Policy Contract, and Live Atlantic Browser Console**
 
 Built for the **Build Gasless on Pharos: Developer Challenge** (Atlantic Testnet, Chain ID `688689`, baseline `v18.0`).
 
+Live Browser Console (zero build, direct Atlantic RPC): **https://mevlanayalcin.github.io/pharos-gasless-guard/**
+
 ---
 
-## What Problem It Solves
+## Live Atlantic `v18.0` Protocol Findings Implemented Here
 
-Building with Pharos native `0x53` sponsored transactions introduces four failure modes that standard EVM tools miss:
-
-1. **Silent water-level lockouts (`TX_SPONSOR_BELOW_WATER_LEVEL`):** A contract sponsor passes ERC-165 probes and accepts `lockFor()`, yet every `0x53` broadcast fails with `errcode: 164` until `SponsorRegistry.lockedBalance >= M * G * maxGasPrice` (where Atlantic `ChainConfig` sets `M = 1000`, protocol `G = 20,000,000` -> `20 PHRS` minimum at `1 Gwei`).
-2. **Quota burn on application-level reverts:** When `willPay()` returns `true` and the target call later reverts (`status = 0`), Pharos deducts gas from the sponsor vault **and** consumes sender quota anyway.
-3. **Misleading fee attribution on rejected `0x53` receipts:** On Atlantic Testnet `v18.0`, a `0x53` transaction rejected by `willPay` can still be included on-chain (`status = 0`, `receipt.type = 0x53`, `receipt.payer != 0x0`) while charging gas to the **sender EOA** (`33,194 wei * gwei`), not the sponsor vault. Naive receipt parsers checking only `type == 0x53` or `receipt.payer` misattribute who paid.
-4. **Cross-sender voucher/quota spoofing & concurrent micro-pool draining:** `GasGuardSponsor.sol` binds EIP-712 `payerData` vouchers to `ctx.sender`, isolates per-account quotas, caps gas/value/fee fields, and enforces an atomic concurrency-safe micro-pool.
+1. **Account Activation Uses `eth_getProof.isExist`, Not `nonce > 0` (`errcode 80004`):**
+   - A `0x53` transaction from an account absent from state fails admission with `errcode: 80004, errmsg: INVALID_ACCOUNT_ADDRESS`.
+   - Receiving `0.001 PHRS` sets `eth_getProof.isExist = true` while `nonce == 0`, allowing the **exact same signed `0x53` raw bytes** to execute at `nonce = 0` (`sender Δ = 0 wei`, `vault Δ = -88,952,000,000,000 wei`).
+2. **Exact Atlantic Admission Precedence (`baseFee` → `164` → `165`):**
+   - Block base fee (`1 Gwei`) is checked first (`-32602 INVALID_PARAMS: effective gas price less than base fee`).
+   - Water level `W = M × G × maxGasPriceOf(payer)` (`M = 1000` in `ChainConfig`, `G = 20,000,000` → `20 PHRS` minimum at `1 Gwei`) is checked second (`errcode: 164, errmsg: TX_SPONSOR_BELOW_WATER_LEVEL`).
+   - Sponsor `maxGasPriceOf(payer)` cap is checked third (`errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH`). Unregistered EOA payers have `maxGasPriceOf = 0` (`W = 0`) and hit `165` rather than `164`.
+3. **Fee Attribution & `willPay`-Rejected Receipts:**
+   - When `willPay` rejects (`CoreSponsor`), Atlantic `v18.0` can still include the `0x53` TX on-chain (`status = 0`, `receipt.type = 0x53`, `receipt.payer != 0x0`) while debiting the **sender EOA** (`~33.2k * gwei`) and leaving the sponsor vault unchanged (`0`).
+   - When `willPay` approves (`WarmupSponsor`) and the target call reverts (`ReferenceCounter.execute(0)`), the **sponsor vault** pays gas (`-42,553,000,000,000 wei`) **and** sender allowance/quota is still deducted (`-200,000,000,000,000 wei`).
 
 ---
 
@@ -22,37 +28,49 @@ Building with Pharos native `0x53` sponsored transactions introduces four failur
 ```text
 pharos-gasless-guard/
 ├── README.md
-├── SUBMISSION_PROOF.md                 # Confirmed Atlantic Testnet TX hashes, snapshots & fee reconciliation
+├── SUBMISSION_PROOF.md                 # Confirmed Atlantic addresses, protocol findings & 9 TX receipts
+├── evidence/
+│   └── atlantic_proofs.json            # Curated on-chain proof bundle verified by `verify-proofs`
 ├── contracts/
 │   ├── foundry.toml
 │   ├── src/
-│   │   ├── interfaces/ISponsor.sol     # Exact 8-field PaymentContext, Call, ISponsor (0x1e0cf379), IERC165
+│   │   ├── interfaces/ISponsor.sol     # 8-field PaymentContext, Call, ISponsor (0x1e0cf379), IERC165
 │   │   ├── interfaces/ISponsorRegistry.sol
-│   │   ├── GasGuardSponsor.sol         # Reusable policy contract (allowlists, EIP-712 vouchers, micro-pool)
+│   │   ├── GasGuardSponsor.sol         # Allowlists, gas/fee caps, EIP-712 vouchers, atomic micro-pool
 │   │   └── ReferenceCounter.sol        # Positive input succeeds; 0 triggers ZeroValueNotAllowed()
 │   └── test/
 │       ├── GasGuardSponsor.t.sol       # ERC-165 probes + Boundaries A, B, C
-│       └── GasGuardInvariant.t.sol     # Stateful fuzz/invariant suite (2,048 calls)
-└── tools/
-    ├── pyproject.toml
-    ├── pharos_gasguard/
-    │   ├── constants.py                # Canonical Atlantic addresses & selectors
-    │   ├── tx0x53.py                   # EIP-2718 0x53 14-field RLP encoder, signer & decoder
-    │   ├── rpc.py                      # Rate-limit-aware RPC client + ChainConfig/SponsorRegistry readers
-    │   ├── preflight.py                # 6-stage preflight guard & RPC error classifier
-    │   ├── monitor.py                  # Live SponsorRegistry pool & water-level monitor
-    │   ├── reconciler.py               # Archive-state delta reconciler (SPONSOR_VAULT vs SENDER_EOA)
-    │   ├── voucher.py                  # EIP-712 voucher signer matching GasGuardSponsor.sol
-    │   └── cli.py                      # `pharos-gasguard` CLI
-    └── tests/
-        └── test_tx0x53.py              # EIP golden vector + preflight/monitor/reconciler unit tests
+│       ├── GasGuardFuzz.t.sol          # <30k gas STATICCALL ERC-165 test, 256-run fuzz, EIP-712 parity
+│       └── GasGuardInvariant.t.sol     # Stateful invariant suite (64 runs, 2,048 calls, 0 reverts)
+├── tools/
+│   ├── pyproject.toml
+│   ├── pharos_gasguard/
+│   │   ├── constants.py                # Canonical Atlantic addresses & RejectReason enum table
+│   │   ├── tx0x53.py                   # 14-field EIP-2718 0x53 RLP codec, signer & recovery
+│   │   ├── rpc.py                      # JSON-RPC + eth_getProof + maxGasPriceOf + gasPrice/override willPay
+│   │   ├── preflight.py                # 7-stage protocol-exact preflight guard & RPC error classifier
+│   │   ├── monitor.py                  # Auto-cap SponsorRegistry monitor, Prometheus exporter & webhooks
+│   │   ├── reconciler.py               # Archive blockN-1 vs blockN reconciler + verify_proof_bundle
+│   │   ├── voucher.py                  # EIP-712 voucher signer matching GasGuardSponsor.sol
+│   │   └── cli.py                      # `pharos-gasguard` CLI
+│   └── tests/
+│       └── test_tx0x53.py              # Unit tests: golden vector, 7-stage precedence, Prometheus, verifier
+├── ts-sdk/
+│   ├── package.json
+│   ├── tsconfig.json
+│   ├── src/                            # Native TypeScript (`viem`) 0x53 codec, preflight, monitor, reconciler
+│   └── tests/tx0x53.test.ts            # Node test suite verifying golden vector & protocol precedence
+└── web/
+    ├── index.html                      # Live static Atlantic console (GitHub Pages + `pharos-gasguard ui`)
+    ├── app.js
+    └── styles.css
 ```
 
 ---
 
-## Quickstart & Exact Reproduction
+## Independent Verification & Quickstart
 
-### 1. Run Smart Contract Tests & Stateful Invariants (Foundry)
+### 1. Contracts, Fuzzing & Stateful Invariants (Foundry)
 
 ```bash
 cd contracts
@@ -60,56 +78,45 @@ forge install foundry-rs/forge-std --no-git
 forge test -vvv
 ```
 
-### 2. Install Python SDK & Verify EIP Golden Vector (`0x53`)
+### 2. Python SDK, Unit Suite & 1-Command Live Atlantic Proof Audit
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e ./tools pytest
 .venv/bin/pytest -v tools/tests
 .venv/bin/pharos-gasguard golden-test
+.venv/bin/pharos-gasguard verify-proofs evidence/atlantic_proofs.json
 ```
 
-`golden-test` verifies byte-for-byte parity with `PharosNetwork/pharos-proposal/proposals/sponsored_transaction.md` (`transaction_hash = 0xc66e09ea428485b2dbf61a7c74b39acaf302aa8670b3dd7d4f212c06709607fe`).
-
-### 3. Monitor Live `SponsorRegistry` Pools on Atlantic Testnet
+### 3. TypeScript `0x53` SDK
 
 ```bash
-.venv/bin/pharos-gasguard monitor \
-  --sponsor 0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356:20 \
-  --sponsor 0x78e4F60a08118F57b63f063bAC296cC38a4adA66:20 \
-  --sponsor 0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e:1
+cd ts-sdk
+npm ci
+npm run typecheck
+npm run build
+npm test
 ```
 
-### 4. Run 6-Stage Preflight Guard Before Sending a `0x53` Transaction
+### 4. Monitor Pools, Check Activation & Serve Web Console / Prometheus Metrics
 
 ```bash
-.venv/bin/pharos-gasguard preflight \
-  --sender <SENDER_ADDRESS> \
-  --to 0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78 \
-  --data 0xfe0d94c1000000000000000000000000000000000000000000000000000000000000002a \
-  --payer 0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356
-```
+# Auto-reads SponsorRegistry.maxGasPriceOf per sponsor
+.venv/bin/pharos-gasguard monitor --prometheus
 
-Verdicts:
-- `ALLOW` — active account, vault above water level, `willPay` returned canonical `0x01`, inner `eth_call` succeeds, gas buffer OK.
-- `WARN_REVERT_QUOTA_RISK` — sponsor `willPay` returned `true`, but inner target call reverts and would consume sponsor gas/quota if broadcast.
-- `BLOCK` — failed envelope/activation, below water level, pending withdrawal, or `willPay == false`.
+# Inspect eth_getProof.isExist + WarmupSponsor allowance
+.venv/bin/pharos-gasguard status 0x524d286B9891B2d0f1Db1ad95A4Ad47AA53ea685
 
-### 5. Reconcile Confirmed Transaction Fee Attribution
+# Run live Prometheus `/metrics` server with optional webhook alerts
+.venv/bin/pharos-gasguard monitor --serve-port 9108 --interval 30
 
-```bash
-.venv/bin/pharos-gasguard reconcile --markdown \
-  0x813bda4bf0737553c436875ec516deb7222915f140ec704046bc3e3fcdb0f7ed \
-  0xa6fb7375645e50c1d3bc0437b26fdd29d8afec5200ef75941f54c436fb377891 \
-  0x07304dd7abe8dfb0b9d4bf2335d860418a2c06e9a2eb1999360f5df1fce8bd1c \
-  0x1141643b8081a0bb98eaa799f86829112d3be6aed647ff7b719210b508c73d82 \
-  0x00d66f07350d4d5602e7e0e543ba817ffb454c4d399ff7804712fae5c5bdfe10 \
-  0x0bf39fc6dbf940524d3140ff92251b9d88e70e2d7e5408a5cee83cd1152264bc
+# Launch local static Web Console
+.venv/bin/pharos-gasguard ui --port 4353
 ```
 
 ---
 
-## Live Atlantic Testnet Contracts
+## Deployed Atlantic Testnet Contracts (`Chain ID 688689`)
 
 | Contract | Address | Explorer |
 | --- | --- | --- |
@@ -119,9 +126,7 @@ Verdicts:
 | `ReferenceCounter` (Deployed) | `0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78` | [View](https://atlantic.pharosscan.xyz/address/0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78) |
 | `GasGuardSponsor` (Deployed) | `0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e` | [View](https://atlantic.pharosscan.xyz/address/0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e) |
 
-See [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md) for initial snapshots, confirmed boundary TX hashes, and fee-attribution reconciliation.
-
----
+See [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md) for all confirmed Atlantic TX hashes, protocol precedence experiments, and archive balance/vault deltas.
 
 ## License
 

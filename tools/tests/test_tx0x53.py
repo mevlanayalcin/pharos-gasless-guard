@@ -15,10 +15,10 @@ from pharos_gasguard.cli import (
     run_golden_vector,
 )
 from pharos_gasguard.constants import ATLANTIC_CHAIN_ID, CORE_SPONSOR_ADDRESS, WARMUP_SPONSOR_ADDRESS
-from pharos_gasguard.monitor import snapshot_sponsor
+from pharos_gasguard.monitor import format_prometheus, snapshot_sponsor
 from pharos_gasguard.preflight import classify_rpc_error, compute_water_level, run_preflight
-from pharos_gasguard.reconciler import format_markdown_table, inspect_tx_attribution
-from pharos_gasguard.rpc import RpcError
+from pharos_gasguard.reconciler import format_markdown_table, inspect_tx_attribution, verify_proof_bundle
+from pharos_gasguard.rpc import PharosRpc, RpcError
 from pharos_gasguard.tx0x53 import (
     SponsoredTx,
     decode_signed,
@@ -32,12 +32,29 @@ from pharos_gasguard.voucher import sign_voucher_payer_data
 
 
 class FakeRpc:
-    def __init__(self, *, locked_wei: int = 1000 * 10**18, will_pay_ok: bool = True, inner_reverts: bool = False, nonce: int = 1, bal_wei: int = 10**16):
+    def __init__(
+        self,
+        *,
+        locked_wei: int = 1000 * 10**18,
+        max_gas_price_wei: int = 20_000_000_000,
+        base_fee_wei: int = 1_000_000_000,
+        will_pay_ok: bool = True,
+        inner_reverts: bool = False,
+        nonce: int = 1,
+        bal_wei: int = 10**16,
+        is_exist: bool | None = None,
+    ):
         self.locked_wei = locked_wei
+        self.max_gas_price_wei = max_gas_price_wei
+        self.base_fee_wei = base_fee_wei
         self.will_pay_ok = will_pay_ok
         self.inner_reverts = inner_reverts
         self.nonce = nonce
         self.bal_wei = bal_wei
+        self.is_exist = (nonce > 0 or bal_wei > 0) if is_exist is None else is_exist
+
+    def get_account_proof(self, addr: str, tag: str | int = "latest") -> Dict[str, Any]:
+        return {"address": addr, "nonce": hex(self.nonce), "balance": hex(self.bal_wei), "isExist": self.is_exist}
 
     def get_nonce(self, addr: str, tag: str = "latest") -> int:
         return self.nonce
@@ -68,7 +85,7 @@ class FakeRpc:
         return b""
 
     def get_block(self, tag: str = "latest") -> Dict[str, Any]:
-        return {"number": hex(34_120_000), "baseFeePerGas": hex(1_000_000_000)}
+        return {"number": hex(34_120_000), "baseFeePerGas": hex(self.base_fee_wei)}
 
     def read_chain_config(self) -> Dict[str, str]:
         return {"sponsor.enabled": "true", "consensus.max_block_txs_size": "1000"}
@@ -86,6 +103,7 @@ class FakeRpc:
             "payer": payer,
             "paused": False,
             "locked_balance_wei": self.locked_wei,
+            "max_gas_price_wei": self.max_gas_price_wei,
             "withdraw_pending_amount_wei": 0,
             "withdraw_unlock_time": 0,
         }
@@ -242,3 +260,148 @@ def test_monitor_and_reconciler_four_outcomes() -> None:
     md = format_markdown_table([r_ok, r_app, r_rej, r_self])
     assert "SPONSORED_APP_REVERT" in md and "SPONSOR_REJECTED_ON_CHAIN" in md
     assert "SPONSOR_BELOW_WATER_LEVEL" in classify_rpc_error("TX_SPONSOR_BELOW_WATER_LEVEL")
+    assert "ACCOUNT_NOT_ACTIVATED (80004)" in classify_rpc_error("errcode: 80004, errmsg: INVALID_ACCOUNT_ADDRESS")
+    assert "SPONSOR_GASPRICE_TOO_HIGH (165)" in classify_rpc_error("errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH")
+
+
+def test_activation_is_exist_and_admission_precedence() -> None:
+    sender = Account.create().address
+    tx = SponsoredTx(
+        chain_id=ATLANTIC_CHAIN_ID,
+        nonce=0,
+        max_priority_fee_per_gas=1_000_000_000,
+        max_fee_per_gas=1_000_000_000,
+        gas_limit=150_000,
+        to="0x000000000000000000000000000000000000dEaD",
+        value=0,
+        data=b"\x01\x02\x03\x04",
+        payer=WARMUP_SPONSOR_ADDRESS,
+    )
+    # 1. isExist=False at nonce=0, bal=0 -> 80004 block
+    rep_unact = run_preflight(FakeRpc(nonce=0, bal_wei=0, is_exist=False), tx, sender_address=sender)
+    assert rep_unact.verdict == "BLOCK"
+    assert "80004" in rep_unact.summary
+
+    # 2. Activated via 0.001 PHRS transfer while nonce still 0 -> PASS
+    rep_nonce0_ok = run_preflight(FakeRpc(nonce=0, bal_wei=10**15, is_exist=True), tx, sender_address=sender)
+    assert rep_nonce0_ok.verdict == "ALLOW"
+
+    # 3. Water-level (164) takes precedence over maxGasPrice (165) when locked=3.85 PHRS, maxGasPrice=0.2 gwei, tx.maxFee=1 gwei
+    rep_164 = run_preflight(
+        FakeRpc(locked_wei=385 * 10**16, max_gas_price_wei=200_000_000, nonce=0, bal_wei=10**15, is_exist=True),
+        tx,
+        sender_address=sender,
+    )
+    assert rep_164.verdict == "BLOCK"
+    assert "BELOW_WATER_LEVEL (164)" in rep_164.summary
+
+    # 4. Once locked >= W (W = 3.85 PHRS at P=0.1925 gwei), tx.maxFee=1 gwei hits 165
+    rep_165 = run_preflight(
+        FakeRpc(locked_wei=4 * 10**18, max_gas_price_wei=192_500_000, nonce=0, bal_wei=10**15, is_exist=True),
+        tx,
+        sender_address=sender,
+    )
+    assert rep_165.verdict == "BLOCK"
+    assert "TX_SPONSOR_GASPRICE_TOO_HIGH (165)" in rep_165.summary
+
+    # 4b. Unregistered / EOA sponsor with locked=0, maxGasPriceOf=0 -> W=0 passes 164, hits 165
+    rep_eoa_165 = run_preflight(
+        FakeRpc(locked_wei=0, max_gas_price_wei=0, nonce=0, bal_wei=10**15, is_exist=True),
+        tx,
+        sender_address=sender,
+    )
+    assert rep_eoa_165.verdict == "BLOCK"
+    assert "TX_SPONSOR_GASPRICE_TOO_HIGH (165)" in rep_eoa_165.summary
+
+    # 5. Below baseFee hits fee_floor first
+    tx_low_fee = SponsoredTx(
+        chain_id=ATLANTIC_CHAIN_ID,
+        nonce=0,
+        max_priority_fee_per_gas=200_000_000,
+        max_fee_per_gas=200_000_000,
+        gas_limit=150_000,
+        to="0x000000000000000000000000000000000000dEaD",
+        value=0,
+        data=b"\x01\x02\x03\x04",
+        payer=WARMUP_SPONSOR_ADDRESS,
+    )
+    rep_floor = run_preflight(
+        FakeRpc(locked_wei=4 * 10**18, max_gas_price_wei=200_000_000, nonce=0, bal_wei=10**15, is_exist=True),
+        tx_low_fee,
+        sender_address=sender,
+    )
+    assert rep_floor.verdict == "BLOCK"
+    assert "FEE_BELOW_BASE_FEE" in rep_floor.summary
+
+
+def test_call_will_pay_forwards_gas_price_and_state_override() -> None:
+    rpc = PharosRpc("http://127.0.0.1:1")
+    recorded = []
+
+    def fake_call(method: str, params: list) -> Any:
+        recorded.append((method, params))
+        if len(params) == 3:
+            return "0x" + ("00" * 32)
+        return "0x"
+
+    rpc.call = fake_call  # type: ignore[method-assign]
+    try:
+        sender = Account.create().address
+        ok, msg = rpc.call_will_pay(
+            payer=WARMUP_SPONSOR_ADDRESS,
+            chain_id=ATLANTIC_CHAIN_ID,
+            sender=sender,
+            nonce=0,
+            gas_limit=15_000_000,
+            max_fee_per_gas=1_000_000_000,
+            max_priority_fee_per_gas=1_000_000_000,
+            to=WARMUP_SPONSOR_ADDRESS,
+            value=0,
+            data=b"\x12\x34",
+            payer_data=b"",
+        )
+        assert ok is False and "false" in msg
+        assert len(recorded) == 1
+        method, params = recorded[0]
+        assert method == "eth_call"
+        assert params[0]["gasPrice"] == hex(1_000_000_000)
+        assert sender in params[2] and int(params[2][sender]["balance"], 16) >= 10**18
+    finally:
+        rpc.close()
+
+
+def test_prometheus_and_verify_proof_bundle() -> None:
+    rpc = FakeRpc(locked_wei=1000 * 10**18, max_gas_price_wei=20_000_000_000)
+    snap = snapshot_sponsor(rpc, WARMUP_SPONSOR_ADDRESS)
+    prom = format_prometheus([snap])
+    assert "pharos_sponsor_locked_wei{" in prom
+    assert "pharos_sponsor_water_level_wei{" in prom
+    assert 'pharos_sponsor_healthy{sponsor="' in prom
+
+    good = verify_proof_bundle(
+        rpc,
+        [
+            {
+                "name": "ok",
+                "tx_hash": "0xsp_ok",
+                "expected_status": 1,
+                "expected_outcome": "SPONSORED_SUCCESS",
+                "expected_fee_bearer": "SPONSOR_VAULT",
+                "expected_sender_delta_wei": 0,
+                "expected_vault_delta_wei": -45_000_000_000_000,
+            }
+        ],
+    )
+    assert good["all_ok"] is True and good["passed"] == 1
+
+    bad = verify_proof_bundle(
+        rpc,
+        [
+            {
+                "name": "bad",
+                "tx_hash": "0xsp_rej",
+                "expected_fee_bearer": "SPONSOR_VAULT",
+            }
+        ],
+    )
+    assert bad["all_ok"] is False and bad["passed"] == 0

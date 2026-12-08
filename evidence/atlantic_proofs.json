@@ -1,0 +1,180 @@
+{
+  "network": "Pharos Atlantic Testnet",
+  "chain_id": 688689,
+  "baseline": "v18.0",
+  "rpc_url": "https://atlantic.dplabs-internal.com",
+  "contracts": {
+    "SponsorRegistry": "0x6971878D08a820dCd2ac83a879752788aDE4F6C5",
+    "WarmupSponsor": "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356",
+    "CoreSponsor": "0x78e4F60a08118F57b63f063bAC296cC38a4adA66",
+    "ReferenceCounter": "0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78",
+    "GasGuardSponsor": "0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e",
+    "ReferenceCounter_deploy_tx": "0x29803e7997b8f8c156dee097bdfa603c84d4c346133f13b82d4a6e630b95fdff",
+    "GasGuardSponsor_deploy_tx": "0xfa282ca8122c0955dfeff70f42b2a7265c22af6aaa8cc9aa4f06f9e4529ee59d"
+  },
+  "protocol_findings": {
+    "proof8": {
+      "fresh_address": "0xd7B9F1D69ef1B3F6b048A7F91eF3d1d8f986C39c",
+      "is_exist_before": false,
+      "preflight_before": "BLOCKED: INVALID_ACCOUNT_ADDRESS (80004): Sender does not exist in state (eth_getProof.isExist=false); activate once before 0x53.",
+      "rpc_before": {
+        "code": -32600,
+        "message": "errcode: 80004, errmsg: INVALID_ACCOUNT_ADDRESS"
+      },
+      "fund_tx": "0xe4cdb8dace980623ac5f9262c55b5ab33d104870ef5ad150a9a3d42da84ff95e",
+      "is_exist_after_fund": true,
+      "nonce_at_send": 0,
+      "preflight_after": "ALLOW",
+      "same_raw_tx_hash": "0x4ef9d4e896d4689c9699ce5520cf042c931522e939e969805bd06d97adb7711c",
+      "attribution": {
+        "tx_hash": "0x4ef9d4e896d4689c9699ce5520cf042c931522e939e969805bd06d97adb7711c",
+        "tx_type": 83,
+        "block_number": 34200464,
+        "tx_index": 0,
+        "status": 1,
+        "outcome": "SPONSORED_SUCCESS",
+        "sender": "0xd7B9F1D69ef1B3F6b048A7F91eF3d1d8f986C39c",
+        "to": "0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78",
+        "payer": "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356",
+        "gas_used": 88952,
+        "effective_gas_price_wei": 1000000000,
+        "fee_charged_wei": 88952000000000,
+        "sender_delta_wei": 0,
+        "vault_delta_wei": -88952000000000,
+        "fee_bearer": "SPONSOR_VAULT",
+        "explorer_url": "https://atlantic.pharosscan.xyz/tx/0x4ef9d4e896d4689c9699ce5520cf042c931522e939e969805bd06d97adb7711c"
+      }
+    },
+    "proof9": {
+      "set_250k_tx": "0x23abd25576b1dd6734804656cceda5d719195cdbd708285987ef0a5fd7ae5af6",
+      "set_260k_tx": "0x0787f41eca1f2f91bc514eb4478649ffffc0059a4e84f9bd284260f1dfc4b861",
+      "locked_wei": 5000000000000000,
+      "below_base_fee": {
+        "preflight": "BLOCKED: FEE_BELOW_BASE_FEE: tx.max_fee_per_gas=250000 < baseFee=1000000000",
+        "rpc": {
+          "code": -32602,
+          "message": "INVALID_PARAMS: effective gas price less than base fee"
+        }
+      },
+      "gasprice_too_high_165": {
+        "preflight": "BLOCKED: TX_SPONSOR_GASPRICE_TOO_HIGH (165): tx.max_fee_per_gas=1.0000 Gwei > registry.maxGasPrice=0.0003 Gwei",
+        "rpc": {
+          "code": -32600,
+          "message": "errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH"
+        }
+      },
+      "water_level_precedence_164": {
+        "preflight": "BLOCKED: BELOW_WATER_LEVEL (164): locked=0.005000 PHRS < W=0.005200 PHRS (M=1000, G=20000000, P=0.0003 Gwei)",
+        "rpc": {
+          "code": -32600,
+          "message": "errcode: 164, errmsg: TX_SPONSOR_BELOW_WATER_LEVEL"
+        }
+      },
+      "restore_1gwei_tx": "0xd3b819d9a0fa328a2a72f3dde56d5f4b694bcf227188eb168b6f6b963b80ce17"
+    },
+    "proof10": {
+      "naive_eth_call_gasPrice0_hex": "0x0000000000000000000000000000000000000000000000000000000000000000",
+      "guarded_willPay_ok": false,
+      "guarded_willPay_msg": "willPay returned false",
+      "preflight_verdict": "BLOCK",
+      "preflight_summary": "BLOCKED: willPay returned false"
+    },
+    "proof11": {
+      "eoa_payer": "0xc46d3A41BBC20ffec87fdf2746a840c120D074Fe",
+      "preflight": "BLOCKED: BELOW_WATER_LEVEL (164): locked=0.000000 PHRS < W=20.000000 PHRS (M=1000, G=20000000, P=1.0000 Gwei)",
+      "rpc": {
+        "code": -32600,
+        "message": "errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH"
+      }
+    }
+  },
+  "tx_proofs": [
+    {
+      "name": "Warmup Valid 0x53 (SELF_A -> SELF_B)",
+      "tx_hash": "0x813bda4bf0737553c436875ec516deb7222915f140ec704046bc3e3fcdb0f7ed",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0x813bda4bf0737553c436875ec516deb7222915f140ec704046bc3e3fcdb0f7ed",
+      "expected_status": 1,
+      "expected_outcome": "SPONSORED_SUCCESS",
+      "expected_fee_bearer": "SPONSOR_VAULT",
+      "expected_sender_delta_wei": 0,
+      "expected_vault_delta_wei": -58800000000000
+    },
+    {
+      "name": "Rejected 0x53 Included On-Chain (SELF_A via CoreSponsor)",
+      "tx_hash": "0x9a61e9fa3b00f6e89546706ab631bf32a910d1bfe7169aecc30eb982faca0b84",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0x9a61e9fa3b00f6e89546706ab631bf32a910d1bfe7169aecc30eb982faca0b84",
+      "expected_status": 0,
+      "expected_outcome": "SPONSOR_REJECTED_ON_CHAIN",
+      "expected_fee_bearer": "SENDER_EOA",
+      "expected_sender_delta_wei": -33194000000000,
+      "expected_vault_delta_wei": 0
+    },
+    {
+      "name": "Boundary B1 Valid 0x53 (SELF_A -> ReferenceCounter.execute(42))",
+      "tx_hash": "0xa6fb7375645e50c1d3bc0437b26fdd29d8afec5200ef75941f54c436fb377891",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0xa6fb7375645e50c1d3bc0437b26fdd29d8afec5200ef75941f54c436fb377891",
+      "expected_status": 1,
+      "expected_outcome": "SPONSORED_SUCCESS",
+      "expected_fee_bearer": "SPONSOR_VAULT",
+      "expected_sender_delta_wei": 0,
+      "expected_vault_delta_wei": -89317000000000
+    },
+    {
+      "name": "Boundary B2 App-Revert 0x53 (SELF_A -> execute(0))",
+      "tx_hash": "0x07304dd7abe8dfb0b9d4bf2335d860418a2c06e9a2eb1999360f5df1fce8bd1c",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0x07304dd7abe8dfb0b9d4bf2335d860418a2c06e9a2eb1999360f5df1fce8bd1c",
+      "expected_status": 0,
+      "expected_outcome": "SPONSORED_APP_REVERT",
+      "expected_fee_bearer": "SPONSOR_VAULT",
+      "expected_sender_delta_wei": 0,
+      "expected_vault_delta_wei": -42553000000000
+    },
+    {
+      "name": "Boundary B3 Self-Paid 0x02 (SELF_A -> directSelfPaidPing)",
+      "tx_hash": "0x1141643b8081a0bb98eaa799f86829112d3be6aed647ff7b719210b508c73d82",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0x1141643b8081a0bb98eaa799f86829112d3be6aed647ff7b719210b508c73d82",
+      "expected_status": 1,
+      "expected_outcome": "SELF_PAID_SUCCESS",
+      "expected_fee_bearer": "SENDER_EOA",
+      "expected_sender_delta_wei": -22687000000000
+    },
+    {
+      "name": "Boundary A/B Zero-Quota Rejected 0x53 (SELF_C via CoreSponsor)",
+      "tx_hash": "0x00d66f07350d4d5602e7e0e543ba817ffb454c4d399ff7804712fae5c5bdfe10",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0x00d66f07350d4d5602e7e0e543ba817ffb454c4d399ff7804712fae5c5bdfe10",
+      "expected_status": 0,
+      "expected_outcome": "SPONSOR_REJECTED_ON_CHAIN",
+      "expected_fee_bearer": "SENDER_EOA",
+      "expected_sender_delta_wei": -33340000000000,
+      "expected_vault_delta_wei": 0
+    },
+    {
+      "name": "Control Account B Valid 0x53 (SELF_B -> execute(7))",
+      "tx_hash": "0x0bf39fc6dbf940524d3140ff92251b9d88e70e2d7e5408a5cee83cd1152264bc",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0x0bf39fc6dbf940524d3140ff92251b9d88e70e2d7e5408a5cee83cd1152264bc",
+      "expected_status": 1,
+      "expected_outcome": "SPONSORED_SUCCESS",
+      "expected_fee_bearer": "SPONSOR_VAULT",
+      "expected_sender_delta_wei": 0,
+      "expected_vault_delta_wei": -88952000000000
+    },
+    {
+      "name": "Proof #8 Fund Fresh Account (0.001 PHRS)",
+      "tx_hash": "0xe4cdb8dace980623ac5f9262c55b5ab33d104870ef5ad150a9a3d42da84ff95e",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0xe4cdb8dace980623ac5f9262c55b5ab33d104870ef5ad150a9a3d42da84ff95e",
+      "expected_status": 1,
+      "expected_outcome": "SELF_PAID_SUCCESS",
+      "expected_fee_bearer": "SENDER_EOA"
+    },
+    {
+      "name": "Proof #8 Nonce-0 Sponsored 0x53 After Activation (same raw bytes)",
+      "tx_hash": "0x4ef9d4e896d4689c9699ce5520cf042c931522e939e969805bd06d97adb7711c",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0x4ef9d4e896d4689c9699ce5520cf042c931522e939e969805bd06d97adb7711c",
+      "expected_status": 1,
+      "expected_outcome": "SPONSORED_SUCCESS",
+      "expected_fee_bearer": "SPONSOR_VAULT",
+      "expected_sender_delta_wei": 0,
+      "expected_vault_delta_wei": -88952000000000
+    }
+  ]
+}

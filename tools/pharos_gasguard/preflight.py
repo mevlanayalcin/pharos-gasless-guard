@@ -1,4 +1,4 @@
-"""6-stage preflight guard for Pharos 0x53 sponsored transactions."""
+"""7-stage protocol-exact preflight guard for Pharos 0x53 sponsored transactions."""
 
 from __future__ import annotations
 
@@ -62,8 +62,14 @@ def intrinsic_gas_estimate(data: bytes, payer_data: bytes, access_list: list) ->
 
 def classify_rpc_error(message: str) -> str:
     low = message.lower()
-    if "below_water_level" in low or "water" in low:
-        return "SPONSOR_BELOW_WATER_LEVEL: lockedBalance < M * G * maxGasPrice in SponsorRegistry."
+    if "80004" in low or "invalid_account_address" in low:
+        return "ACCOUNT_NOT_ACTIVATED (80004): Sender does not exist in chain state (eth_getProof.isExist=false); fund/activate once before sending 0x53."
+    if "164" in low or "below_water_level" in low or "water" in low:
+        return "SPONSOR_BELOW_WATER_LEVEL (164): SponsorRegistry lockedBalance < M * G * maxGasPriceOf(payer)."
+    if "165" in low or "gasprice_too_high" in low:
+        return "SPONSOR_GASPRICE_TOO_HIGH (165): tx.maxFeePerGas > SponsorRegistry.maxGasPriceOf(payer)."
+    if "effective gas price less than base fee" in low:
+        return "FEE_BELOW_BASE_FEE: tx.maxFeePerGas < block baseFeePerGas."
     if "willpay" in low or "sponsor" in low:
         return "SPONSOR_POLICY_REJECTED: Contract payer willPay(ctx) returned false or reverted."
     if "nonce too low" in low:
@@ -119,15 +125,30 @@ def run_preflight(
     pdata_b = _normalize_hex_bytes(tx.payer_data)
     payer_cs = to_checksum_address(tx.payer)
 
-    # 2. Activation, nonce, and value balance check
+    # 2. Activation (eth_getProof.isExist), nonce, and value balance check
     onchain_nonce = rpc.get_nonce(resolved_sender)
     sender_bal = rpc.get_balance(resolved_sender)
     sender_code = rpc.get_code(resolved_sender)
-    activated = onchain_nonce > 0 or sender_bal > 0
+    proof_exist: Optional[bool] = None
+    if hasattr(rpc, "get_account_proof"):
+        try:
+            proof = rpc.get_account_proof(resolved_sender)
+            if isinstance(proof, dict) and "isExist" in proof:
+                proof_exist = bool(proof["isExist"])
+        except Exception:
+            proof_exist = None
+    activated = proof_exist if proof_exist is not None else (onchain_nonce > 0 or sender_bal > 0)
     if not activated:
-        msg = "Sender has 0 nonce and 0 PHRS balance; activate once on-chain before sponsored txs."
+        msg = "INVALID_ACCOUNT_ADDRESS (80004): Sender does not exist in state (eth_getProof.isExist=false); activate once before 0x53."
         block_reason = block_reason or msg
-        checks.append(CheckResult("activation", "FAIL", msg, {"nonce": onchain_nonce, "balance_wei": sender_bal}))
+        checks.append(
+            CheckResult(
+                "activation",
+                "FAIL",
+                msg,
+                {"nonce": onchain_nonce, "balance_wei": sender_bal, "is_exist": proof_exist},
+            )
+        )
     elif tx.nonce < onchain_nonce:
         msg = f"Nonce too low: tx.nonce={tx.nonce} < onchain_nonce={onchain_nonce}"
         block_reason = block_reason or msg
@@ -145,56 +166,92 @@ def run_preflight(
             CheckResult(
                 "activation",
                 "PASS",
-                f"Account active (nonce={onchain_nonce}, bal={sender_bal / 1e18:.6f} PHRS)",
-                {"onchain_nonce": onchain_nonce, "balance_wei": sender_bal},
+                f"Account active (isExist={activated}, nonce={onchain_nonce}, bal={sender_bal / 1e18:.6f} PHRS)",
+                {"is_exist": activated, "onchain_nonce": onchain_nonce, "balance_wei": sender_bal},
             )
         )
 
-    # 3. SponsorRegistry funding & water-level check (N-1 block context)
+    # 3. Block baseFee floor (admission precedence #1)
     latest_blk = rpc.get_block("latest")
     blk_num = int(latest_blk["number"], 16)
     base_fee = int(latest_blk.get("baseFeePerGas", "0x3b9aca00"), 16)
+    if tx.max_fee_per_gas < base_fee:
+        msg = f"FEE_BELOW_BASE_FEE: tx.max_fee_per_gas={tx.max_fee_per_gas} < baseFee={base_fee}"
+        block_reason = block_reason or msg
+        checks.append(CheckResult("fee_floor", "FAIL", msg, {"max_fee_wei": tx.max_fee_per_gas, "base_fee": base_fee}))
+    else:
+        checks.append(
+            CheckResult(
+                "fee_floor",
+                "PASS",
+                f"Fee floor OK: maxFee={tx.max_fee_per_gas / 1e9:.3f} Gwei >= baseFee={base_fee / 1e9:.3f} Gwei",
+                {"max_fee_wei": tx.max_fee_per_gas, "base_fee": base_fee},
+            )
+        )
+
+    # 4. SponsorRegistry water-level & maxGasPrice cap (admission precedence #2 -> #3)
     cfg = rpc.read_chain_config()
     sponsor_enabled = cfg.get("sponsor.enabled", "false").lower() == "true"
     max_block_txs = int(cfg.get("consensus.max_block_txs_size", "0"))
     reg_state = rpc.read_registry_state(payer_cs, registry_address)
     locked_wei = reg_state["locked_balance_wei"]
     pending_w = reg_state["withdraw_pending_amount_wei"]
-
-    # Default P guess if not specified: max(tx.max_fee_per_gas, base_fee)
-    cap_price = assumed_payer_max_gas_price if assumed_payer_max_gas_price is not None else max(tx.max_fee_per_gas, base_fee)
+    onchain_cap = int(reg_state["max_gas_price_wei"]) if "max_gas_price_wei" in reg_state else None
+    if assumed_payer_max_gas_price is not None:
+        cap_price = assumed_payer_max_gas_price
+    elif onchain_cap is not None:
+        cap_price = onchain_cap
+    else:
+        cap_price = max(tx.max_fee_per_gas, base_fee)
     water_level = compute_water_level(max_block_txs, water_level_g, cap_price)
 
     if not sponsor_enabled:
         msg = "ChainConfig sponsor.enabled is false"
         block_reason = block_reason or msg
-        checks.append(CheckResult("registry", "FAIL", msg, {"block": blk_num}))
+        checks.append(CheckResult("registry_water_level", "FAIL", msg, {"block": blk_num}))
     elif reg_state["paused"]:
         msg = "SponsorRegistry is paused"
         block_reason = block_reason or msg
-        checks.append(CheckResult("registry", "FAIL", msg, reg_state))
+        checks.append(CheckResult("registry_water_level", "FAIL", msg, reg_state))
     elif pending_w > 0:
         msg = f"Payer has pending withdrawal ({pending_w} wei); sponsorship is blocked until resolved."
         block_reason = block_reason or msg
-        checks.append(CheckResult("registry", "FAIL", msg, reg_state))
-    elif tx.max_fee_per_gas < base_fee:
-        msg = f"tx.max_fee_per_gas ({tx.max_fee_per_gas}) < block baseFee ({base_fee})"
-        block_reason = block_reason or msg
-        checks.append(CheckResult("registry", "FAIL", msg, {"base_fee": base_fee}))
+        checks.append(CheckResult("registry_water_level", "FAIL", msg, reg_state))
     elif locked_wei < water_level:
         msg = (
-            f"BELOW_WATER_LEVEL: locked={locked_wei / 1e18:.6f} PHRS < W={water_level / 1e18:.6f} PHRS "
-            f"(M={max_block_txs}, G={water_level_g}, P={cap_price / 1e9:.2f} Gwei)"
+            f"BELOW_WATER_LEVEL (164): locked={locked_wei / 1e18:.6f} PHRS < W={water_level / 1e18:.6f} PHRS "
+            f"(M={max_block_txs}, G={water_level_g}, P={cap_price / 1e9:.4f} Gwei)"
         )
         block_reason = block_reason or msg
-        checks.append(CheckResult("registry", "FAIL", msg, {"locked_wei": locked_wei, "water_level_wei": water_level}))
+        checks.append(
+            CheckResult(
+                "registry_water_level",
+                "FAIL",
+                msg,
+                {"locked_wei": locked_wei, "water_level_wei": water_level, "cap_price_wei": cap_price},
+            )
+        )
+    elif onchain_cap is not None and tx.max_fee_per_gas > onchain_cap:
+        msg = (
+            f"TX_SPONSOR_GASPRICE_TOO_HIGH (165): tx.max_fee_per_gas={tx.max_fee_per_gas / 1e9:.4f} Gwei "
+            f"> registry.maxGasPrice={onchain_cap / 1e9:.4f} Gwei"
+        )
+        block_reason = block_reason or msg
+        checks.append(
+            CheckResult(
+                "registry_water_level",
+                "FAIL",
+                msg,
+                {"locked_wei": locked_wei, "water_level_wei": water_level, "max_gas_price_wei": onchain_cap},
+            )
+        )
     else:
         checks.append(
             CheckResult(
-                "registry",
+                "registry_water_level",
                 "PASS",
-                f"Registry OK: locked={locked_wei / 1e18:.4f} PHRS >= W={water_level / 1e18:.4f} PHRS (block #{blk_num})",
-                {"locked_wei": locked_wei, "water_level_wei": water_level, "block": blk_num},
+                f"Registry OK: locked={locked_wei / 1e18:.4f} PHRS >= W={water_level / 1e18:.4f} PHRS, cap={cap_price / 1e9:.3f} Gwei (block #{blk_num})",
+                {"locked_wei": locked_wei, "water_level_wei": water_level, "cap_price_wei": cap_price, "block": blk_num},
             )
         )
 
@@ -313,4 +370,4 @@ def run_preflight(
             checks,
             "WARNING: Sponsor willPay=true, but inner target call reverts and would burn sponsor quota/gas if broadcast.",
         )
-    return PreflightReport("ALLOW", resolved_sender, payer_cs, tx.nonce, checks, "ALLOW: All 6 preflight checks passed.")
+    return PreflightReport("ALLOW", resolved_sender, payer_cs, tx.nonce, checks, "ALLOW: All 7 preflight checks passed.")

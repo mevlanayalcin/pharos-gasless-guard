@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import argparse
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
+from pathlib import Path
 import sys
-from typing import List
+from typing import List, Optional
 
 from eth_account import Account
 from eth_utils import to_checksum_address
@@ -17,9 +20,9 @@ from .constants import (
     SPONSOR_REGISTRY_ADDRESS,
     WARMUP_SPONSOR_ADDRESS,
 )
-from .monitor import monitor_pools
+from .monitor import format_prometheus, monitor_pools, serve_prometheus_and_alerts
 from .preflight import classify_rpc_error, run_preflight
-from .reconciler import format_markdown_table, inspect_tx_attribution
+from .reconciler import format_markdown_table, inspect_tx_attribution, verify_proof_bundle
 from .rpc import PharosRpc, RpcError, selector_of
 from .tx0x53 import SponsoredTx, decode_signed, payer_digest, sender_digest, sign_sender, tx_hash
 
@@ -76,26 +79,94 @@ def cmd_golden(args: argparse.Namespace) -> int:
 
 
 def cmd_monitor(args: argparse.Namespace) -> int:
+    pairs: List[tuple[str, Optional[float]]] = []
+    if args.sponsor:
+        for item in args.sponsor:
+            if ":" in item:
+                addr, gwei = item.split(":", 1)
+                pairs.append((addr, float(gwei)))
+            else:
+                pairs.append((item, args.max_gas_price_gwei))
+    else:
+        pairs = [
+            (WARMUP_SPONSOR_ADDRESS, args.max_gas_price_gwei),
+            (CORE_SPONSOR_ADDRESS, args.max_gas_price_gwei),
+        ]
+    if args.serve_port is not None:
+        serve_prometheus_and_alerts(
+            args.rpc,
+            pairs,
+            port=args.serve_port,
+            interval_sec=args.interval,
+            webhook_url=args.webhook,
+        )
+        return 0
     rpc = PharosRpc(args.rpc)
     try:
-        pairs: List[tuple[str, float]] = []
-        if args.sponsor:
-            for item in args.sponsor:
-                if ":" in item:
-                    addr, gwei = item.split(":", 1)
-                    pairs.append((addr, float(gwei)))
-                else:
-                    pairs.append((item, args.max_gas_price_gwei))
-        else:
-            pairs = [
-                (WARMUP_SPONSOR_ADDRESS, 20.0),
-                (CORE_SPONSOR_ADDRESS, 20.0),
-            ]
         snaps = monitor_pools(rpc, pairs)
-        print(json.dumps([s.to_dict() for s in snaps], indent=2))
+        if args.prometheus:
+            print(format_prometheus(snaps), end="")
+        else:
+            print(json.dumps([s.to_dict() for s in snaps], indent=2))
         return 0
     finally:
         rpc.close()
+
+
+def cmd_status(args: argparse.Namespace) -> int:
+    rpc = PharosRpc(args.rpc)
+    try:
+        addr = to_checksum_address(args.address)
+        proof = rpc.get_account_proof(addr)
+        nonce = rpc.get_nonce(addr)
+        bal = rpc.get_balance(addr)
+        code = rpc.get_code(addr)
+        out: dict = {
+            "address": addr,
+            "is_exist": bool(proof.get("isExist", nonce > 0 or bal > 0)),
+            "nonce": nonce,
+            "balance_wei": bal,
+            "balance_phrs": bal / 1e18,
+            "code_size": len(code),
+            "warmup_allowance": rpc.read_warmup_allowance(addr),
+        }
+        reg = rpc.read_registry_state(addr)
+        if reg["locked_balance_wei"] > 0 or reg["max_gas_price_wei"] > 0:
+            out["sponsor_registry"] = reg
+        print(json.dumps(out, indent=2))
+        return 0
+    finally:
+        rpc.close()
+
+
+def cmd_verify_proofs(args: argparse.Namespace) -> int:
+    bundle = json.loads(Path(args.proof_file).read_text())
+    proofs = bundle["tx_proofs"] if isinstance(bundle, dict) else bundle
+    rpc = PharosRpc(args.rpc)
+    try:
+        report = verify_proof_bundle(rpc, proofs)
+        print(json.dumps({"all_ok": report["all_ok"], "passed": report["passed"], "total": report["total"]}, indent=2))
+        attrs = []
+        for r in report["results"]:
+            if not r["ok"]:
+                print(f"MISMATCH {r['name']}: {r['mismatches']}", file=sys.stderr)
+        from .reconciler import TxAttribution
+
+        for r in report["results"]:
+            attrs.append(TxAttribution(**r["attribution"]))
+        print(format_markdown_table(attrs))
+        return 0 if report["all_ok"] else 1
+    finally:
+        rpc.close()
+
+
+def cmd_ui(args: argparse.Namespace) -> int:
+    web_dir = Path(args.dir) if args.dir else Path(__file__).resolve().parents[2] / "web"
+    handler = partial(SimpleHTTPRequestHandler, directory=str(web_dir))
+    srv = ThreadingHTTPServer(("127.0.0.1", args.port), handler)
+    print(f"Serving pharos-gasguard console from {web_dir} at http://127.0.0.1:{args.port}", flush=True)
+    srv.serve_forever()
+    return 0
 
 
 def cmd_preflight(args: argparse.Namespace) -> int:
@@ -191,10 +262,18 @@ def build_parser() -> argparse.ArgumentParser:
 
     s_mon = sub.add_parser("monitor", help="Monitor SponsorRegistry locked balances and water-level headroom")
     s_mon.add_argument("--sponsor", action="append", help="Address or Address:MaxGasPriceGwei")
-    s_mon.add_argument("--max-gas-price-gwei", type=float, default=20.0)
+    s_mon.add_argument("--max-gas-price-gwei", type=float, default=None)
+    s_mon.add_argument("--prometheus", action="store_true", help="Emit Prometheus text format metrics")
+    s_mon.add_argument("--serve-port", type=int, default=None, help="Run /metrics HTTP exporter on port")
+    s_mon.add_argument("--webhook", default=None, help="POST JSON alert webhook on non-HEALTHY transitions")
+    s_mon.add_argument("--interval", type=float, default=30.0, help="Exporter poll interval in seconds")
     s_mon.set_defaults(func=cmd_monitor)
 
-    s_pre = sub.add_parser("preflight", help="Run 6-stage preflight guard for a 0x53 sponsored tx")
+    s_stat = sub.add_parser("status", help="Inspect account activation (eth_getProof.isExist), allowance, and vault state")
+    s_stat.add_argument("address")
+    s_stat.set_defaults(func=cmd_status)
+
+    s_pre = sub.add_parser("preflight", help="Run 7-stage protocol-exact preflight guard for a 0x53 sponsored tx")
     s_pre.add_argument("--chain-id", type=int, default=ATLANTIC_CHAIN_ID)
     s_pre.add_argument("--sender", required=True)
     s_pre.add_argument("--nonce", type=int)
@@ -230,6 +309,15 @@ def build_parser() -> argparse.ArgumentParser:
     s_rec.add_argument("tx_hashes", nargs="+")
     s_rec.add_argument("--markdown", action="store_true")
     s_rec.set_defaults(func=cmd_reconcile)
+
+    s_vp = sub.add_parser("verify-proofs", help="Verify recorded TX proof bundle against live Atlantic RPC")
+    s_vp.add_argument("proof_file", nargs="?", default="evidence/atlantic_proofs.json")
+    s_vp.set_defaults(func=cmd_verify_proofs)
+
+    s_ui = sub.add_parser("ui", help="Serve the local browser console against Atlantic RPC")
+    s_ui.add_argument("--port", type=int, default=4353)
+    s_ui.add_argument("--dir", default=None)
+    s_ui.set_defaults(func=cmd_ui)
 
     return p
 

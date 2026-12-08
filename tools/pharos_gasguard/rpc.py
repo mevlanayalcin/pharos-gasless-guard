@@ -107,10 +107,27 @@ class PharosRpc:
     def gas_price(self) -> int:
         return int(self.call("eth_gasPrice", []), 16)
 
-    def eth_call(self, tx_obj: Dict[str, Any], block_tag: str | int = "latest") -> bytes:
+    def eth_call(
+        self,
+        tx_obj: Dict[str, Any],
+        block_tag: str | int = "latest",
+        state_override: Optional[Dict[str, Any]] = None,
+    ) -> bytes:
         tag = hex(block_tag) if isinstance(block_tag, int) else block_tag
+        if state_override:
+            try:
+                res = self.call("eth_call", [tx_obj, tag, state_override]) or "0x"
+                return bytes.fromhex(res[2:])
+            except RpcError as exc:
+                if "invalid" not in exc.message.lower() and "param" not in exc.message.lower():
+                    raise
         res = self.call("eth_call", [tx_obj, tag]) or "0x"
         return bytes.fromhex(res[2:])
+
+    def get_account_proof(self, address: str, block_tag: str | int = "latest") -> Dict[str, Any]:
+        tag = hex(block_tag) if isinstance(block_tag, int) else block_tag
+        res = self.call("eth_getProof", [to_checksum_address(address), [], tag])
+        return res or {}
 
     def send_raw_transaction(self, raw_bytes_or_hex: bytes | str) -> str:
         raw_hex = raw_bytes_or_hex if isinstance(raw_bytes_or_hex, str) else "0x" + raw_bytes_or_hex.hex()
@@ -150,10 +167,23 @@ class PharosRpc:
         cd = "0x" + (selector_of("lockedBalanceOf(address)") + encode(["address"], [payer_cs])).hex()
         return decode(["uint256"], self.eth_call({"to": reg, "data": cd}, block_tag))[0]
 
+    def read_max_gas_price(
+        self,
+        payer: str,
+        block_tag: str | int = "latest",
+        registry_addr: str = SPONSOR_REGISTRY_ADDRESS,
+    ) -> int:
+        reg = to_checksum_address(registry_addr)
+        payer_cs = to_checksum_address(payer)
+        cd = "0x" + (selector_of("maxGasPriceOf(address)") + encode(["address"], [payer_cs])).hex()
+        raw = self.eth_call({"to": reg, "data": cd}, block_tag)
+        return decode(["uint256"], raw)[0] if len(raw) == 32 else 0
+
     def read_registry_state(self, payer: str, registry_addr: str = SPONSOR_REGISTRY_ADDRESS) -> Dict[str, Any]:
         reg = to_checksum_address(registry_addr)
         payer_cs = to_checksum_address(payer)
         locked = self.read_locked_balance_at(payer_cs, "latest", reg)
+        max_gp = self.read_max_gas_price(payer_cs, "latest", reg)
         w_raw = self.eth_call(
             {"to": reg, "data": "0x" + (selector_of("withdrawalOf(address)") + encode(["address"], [payer_cs])).hex()}
         )
@@ -165,6 +195,7 @@ class PharosRpc:
             "payer": payer_cs,
             "paused": paused,
             "locked_balance_wei": locked,
+            "max_gas_price_wei": max_gp,
             "withdraw_pending_amount_wei": w_amt,
             "withdraw_unlock_time": w_unlock,
         }
@@ -221,14 +252,20 @@ class PharosRpc:
                 )
             ],
         )
+        sender_cs = to_checksum_address(sender)
+        override_bal = max(10**18, value + gas_limit * max(max_fee_per_gas, 1_000_000_000) * 2)
+        call_obj: Dict[str, Any] = {
+            "from": sender_cs,
+            "to": to_checksum_address(payer),
+            "data": "0x" + calldata.hex(),
+        }
+        if max_fee_per_gas > 0:
+            call_obj["gasPrice"] = hex(max_fee_per_gas)
         try:
             res = self.eth_call(
-                {
-                    "from": to_checksum_address(sender),
-                    "to": to_checksum_address(payer),
-                    "data": "0x" + calldata.hex(),
-                },
+                call_obj,
                 block_tag=block_tag,
+                state_override={sender_cs: {"balance": hex(override_bal)}},
             )
         except RpcError as exc:
             return False, f"willPay reverted: {exc.message} (data={exc.data})"

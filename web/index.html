@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>pharos-gasguard — Atlantic Testnet 0x53 Console</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🛡</text></svg>" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="wrap">
+    <header class="topbar">
+      <div class="brand">
+        <h1>pharos-gasguard <span class="pill ok">Atlantic 688689 · v18.0</span></h1>
+        <div class="sub">Live <code>SponsorRegistry</code> Water-Level Monitor, 7-Stage <code>0x53</code> Preflight Guard, and Archive Fee Reconciler</div>
+      </div>
+      <div class="rpc-bar">
+        <span id="chainBadge" class="pill">Connecting to Atlantic RPC...</span>
+        <input id="rpcUrl" value="https://atlantic.dplabs-internal.com" style="width: 270px" />
+        <button id="refreshAllBtn" class="btn secondary">Refresh Live</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="monitor">1. SponsorRegistry Monitor</button>
+      <button class="tab-btn" data-tab="reconciler">2. Archive Fee Reconciler</button>
+      <button class="tab-btn" data-tab="preflight">3. 7-Stage Preflight</button>
+      <button class="tab-btn" data-tab="inspector">4. Activation &amp; 0x53 Spec</button>
+    </nav>
+
+    <section id="tab-monitor" class="tab-panel active">
+      <div class="card">
+        <div class="row" style="justify-content: space-between; margin-bottom: 10px">
+          <div>
+            <strong>Live Water-Level Formula:</strong>
+            <code>W = M × G × P</code> (Atlantic <code>ChainConfig</code> <span id="cfgM">-</span> × protocol <code>20,000,000</code> × <code>maxGasPriceOf</code>)
+          </div>
+          <div class="row">
+            <input id="customSponsorInput" placeholder="Custom sponsor 0x..." style="width: 340px" />
+            <button id="addSponsorBtn" class="btn secondary sm">Inspect Sponsor</button>
+          </div>
+        </div>
+        <div id="poolCards" class="grid-3"></div>
+      </div>
+    </section>
+
+    <section id="tab-reconciler" class="tab-panel">
+      <div class="card">
+        <h2>Verified Atlantic Testnet Ledger &amp; Live Reconciler</h2>
+        <p style="color: var(--muted); margin-top: 0">
+          On Atlantic v18.0, <code>willPay</code>-rejected <code>0x53</code> calls can still land on-chain (<code>status=0</code>, <code>receipt.payer != 0x0</code>) while billing the <strong>sender EOA</strong>. Select a live proof or paste any TX hash to compare <code>blockNumber - 1</code> vs <code>blockNumber</code> balances &amp; vault locks.
+        </p>
+        <div class="row" style="margin-bottom: 12px">
+          <input id="reconcileTxInput" placeholder="0x... transaction hash" style="flex: 1; min-width: 260px" />
+          <button id="reconcileRunBtn" class="btn">Reconcile Live</button>
+        </div>
+        <div id="presetTxButtons" class="row" style="margin-bottom: 12px"></div>
+        <div id="reconcileResult"></div>
+      </div>
+      <div class="card">
+        <h2>Confirmed Atlantic Proof Bundle (<code>evidence/atlantic_proofs.json</code>)</h2>
+        <div style="overflow-x: auto">
+          <table>
+            <thead>
+              <tr>
+                <th>Scenario</th>
+                <th>TX Hash</th>
+                <th>Expected Outcome</th>
+                <th>Expected Bearer</th>
+                <th>Verify Live</th>
+              </tr>
+            </thead>
+            <tbody id="proofTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-preflight" class="tab-panel">
+      <div class="card">
+        <h2>7-Stage Protocol-Exact Preflight Guard</h2>
+        <div id="preflightPresets" class="row" style="margin-bottom: 12px"></div>
+        <div class="grid-2">
+          <div>
+            <label>Sender EOA</label>
+            <input id="pfSender" value="0x524d286B9891B2d0f1Db1ad95A4Ad47AA53ea685" />
+          </div>
+          <div>
+            <label>Payer (Sponsor Contract)</label>
+            <input id="pfPayer" value="0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356" />
+          </div>
+          <div>
+            <label>Target Contract (<code>to</code>)</label>
+            <input id="pfTo" value="0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78" />
+          </div>
+          <div>
+            <label>Calldata (<code>data</code>)</label>
+            <input id="pfData" value="0xfe0d94c1000000000000000000000000000000000000000000000000000000000000002a" />
+          </div>
+          <div>
+            <label>Gas Limit</label>
+            <input id="pfGasLimit" value="200000" />
+          </div>
+          <div>
+            <label>Max Fee Per Gas (Gwei)</label>
+            <input id="pfMaxFeeGwei" value="1" />
+          </div>
+        </div>
+        <div class="row" style="margin-top: 12px">
+          <button id="runPreflightBtn" class="btn">Run 7-Stage Preflight Live</button>
+          <span id="pfVerdictBadge"></span>
+        </div>
+        <div id="pfChecksList" style="margin-top: 12px"></div>
+      </div>
+    </section>
+
+    <section id="tab-inspector" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Account Activation Check (<code>eth_getProof.isExist</code>)</h2>
+          <div class="row" style="margin-bottom: 10px">
+            <input id="statusAddrInput" value="0x524d286B9891B2d0f1Db1ad95A4Ad47AA53ea685" style="flex: 1" />
+            <button id="checkStatusBtn" class="btn">Inspect</button>
+          </div>
+          <div class="row" style="margin-bottom: 10px">
+            <button class="btn secondary sm status-preset" data-addr="0x524d286B9891B2d0f1Db1ad95A4Ad47AA53ea685">SELF_A</button>
+            <button class="btn secondary sm status-preset" data-addr="0xb15e44a47d589c39279c9fE76d82F67cc4f08a24">SELF_B</button>
+            <button class="btn secondary sm status-preset" data-addr="0xB1388DE84F2E603d532d312B9396E05f7533169A">SELF_C</button>
+            <button class="btn secondary sm status-preset" data-addr="0x0000000000000000000000000000000000000042">Unactivated (0x42)</button>
+          </div>
+          <pre id="statusOutput" class="box">Click Inspect to query live eth_getProof + WarmupSponsor allowance...</pre>
+        </div>
+
+        <div class="card">
+          <h2>0x53 Envelope Decoder &amp; Spec Parity</h2>
+          <label>Raw Signed 0x53 Hex (defaults to Official EIP Golden Vector)</label>
+          <textarea id="raw0x53Input" rows="4">0x53f8aa82053980010a82c3508080826000c0941563915e194d8cfba1943570603f7606a3115508b8418db884349cab407ff72e20e2210dce9c197fb20972669e5229c63b6797a9786813be0756a50d40116344bea784813e3edc06c12297b69c28bb517609c3da324f0001a095792930f25103b264d0214d94b1474761e60ac682fcf4fb872025f7fc0464d0a04ada0eb20f64b5be56c19f9c34fcf026079129a9393da5d5171ab398a1d441eb</textarea>
+          <div class="row" style="margin-top: 8px">
+            <button id="decode0x53Btn" class="btn">Decode &amp; Hash 14 Fields</button>
+          </div>
+          <pre id="decode0x53Out" class="box"></pre>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="app.js"></script>
+</body>
+</html>

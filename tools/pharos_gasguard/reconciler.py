@@ -130,3 +130,29 @@ def format_markdown_table(rows: List[TxAttribution]) -> str:
             f"| {short} | {t_str} | {r.block_number} | {st_str} | `{r.outcome}` | {sd_str} | {vd_str} | {r.fee_charged_wei / 1e18:.8f} | **{r.fee_bearer}** |"
         )
     return "\n".join(lines)
+
+
+def verify_proof_bundle(rpc: PharosRpc, proofs: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Re-verify recorded live proofs against on-chain Atlantic state and deltas."""
+    results: List[Dict[str, Any]] = []
+    passed = 0
+    for item in proofs:
+        txh = item["tx_hash"]
+        attr = inspect_tx_attribution(rpc, txh)
+        mismatches: List[str] = []
+        if "expected_status" in item and attr.status != int(item["expected_status"]):
+            mismatches.append(f"status {attr.status} != {item['expected_status']}")
+        if "expected_outcome" in item and attr.outcome != item["expected_outcome"]:
+            mismatches.append(f"outcome {attr.outcome} != {item['expected_outcome']}")
+        if "expected_fee_bearer" in item and attr.fee_bearer != item["expected_fee_bearer"]:
+            mismatches.append(f"fee_bearer {attr.fee_bearer} != {item['expected_fee_bearer']}")
+        if "expected_sender_delta_wei" in item and attr.sender_delta_wei != int(item["expected_sender_delta_wei"]):
+            mismatches.append(f"sender_delta {attr.sender_delta_wei} != {item['expected_sender_delta_wei']}")
+        if "expected_vault_delta_wei" in item and item["expected_vault_delta_wei"] is not None:
+            if attr.vault_delta_wei != int(item["expected_vault_delta_wei"]):
+                mismatches.append(f"vault_delta {attr.vault_delta_wei} != {item['expected_vault_delta_wei']}")
+        ok = len(mismatches) == 0
+        if ok:
+            passed += 1
+        results.append({"name": item.get("name", txh), "tx_hash": txh, "ok": ok, "mismatches": mismatches, "attribution": attr.to_dict()})
+    return {"all_ok": passed == len(proofs), "total": len(proofs), "passed": passed, "results": results}

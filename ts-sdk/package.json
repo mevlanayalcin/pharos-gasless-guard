@@ -1,0 +1,29 @@
+{
+  "name": "@pharos-gasguard/sdk",
+  "version": "0.1.0",
+  "description": "TypeScript SDK for Pharos EIP-2718 0x53 sponsored transactions, 7-stage preflight guard, SponsorRegistry monitor, and archive fee reconciler",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test tests/tx0x53.test.ts"
+  },
+  "dependencies": {
+    "viem": "^2.21.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.2"
+  }
+}

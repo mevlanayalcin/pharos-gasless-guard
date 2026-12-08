@@ -13,3 +13,5 @@ __pycache__/
 contracts/out/
 contracts/cache/
 contracts/broadcast/
+ts-sdk/node_modules/
+ts-sdk/dist/

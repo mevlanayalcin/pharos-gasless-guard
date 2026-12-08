@@ -8,6 +8,7 @@ interface ISponsorRegistry {
     function withdraw(uint256 amount) external;
     function claim() external;
     function lockedBalanceOf(address payer) external view returns (uint256);
+    function maxGasPriceOf(address payer) external view returns (uint256);
     function withdrawalOf(address payer) external view returns (uint256 amount, uint64 unlockTime);
     function cfg() external view returns (address);
     function paused() external view returns (bool);

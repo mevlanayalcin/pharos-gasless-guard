@@ -12,6 +12,8 @@ from eth_utils import keccak, to_checksum_address
 from .constants import (
     ATLANTIC_RPC_URL,
     CHAIN_CONFIG_ADDRESS,
+    CHALLENGE_DECISIONS,
+    CHALLENGE_SPONSOR_ADDRESS,
     CORE_SPONSOR_ADDRESS,
     SPONSOR_REGISTRY_ADDRESS,
     WARMUP_SPONSOR_ADDRESS,
@@ -218,6 +220,82 @@ class PharosRpc:
             }
         )
         return to_checksum_address(decode(["address"], raw)[0])
+
+    def estimate_gas(self, tx_obj: Dict[str, Any], block_tag: str | int = "latest") -> int:
+        tag = hex(block_tag) if isinstance(block_tag, int) else block_tag
+        res = self.call("eth_estimateGas", [tx_obj, tag])
+        return int(res, 16)
+
+    def read_challenge_quota(
+        self,
+        account: str,
+        block_tag: str | int = "latest",
+        challenge_addr: str = CHALLENGE_SPONSOR_ADDRESS,
+    ) -> Dict[str, Any]:
+        acct = to_checksum_address(account)
+        cs = to_checksum_address(challenge_addr)
+        rem_raw = self.eth_call(
+            {"to": cs, "data": "0x" + (selector_of("remainingBudgetWei(address)") + encode(["address"], [acct])).hex()},
+            block_tag,
+        )
+        gr_raw = self.eth_call(
+            {"to": cs, "data": "0x" + (selector_of("granted(address)") + encode(["address"], [acct])).hex()},
+            block_tag,
+        )
+        rem = decode(["uint256"], rem_raw)[0] if len(rem_raw) == 32 else 0
+        granted = decode(["bool"], gr_raw)[0] if len(gr_raw) == 32 else False
+        return {"granted": granted, "remaining_wei": rem, "remaining_pros": rem / 1e18}
+
+    def call_challenge_check_payment(
+        self,
+        payer: str,
+        chain_id: int,
+        sender: str,
+        nonce: int,
+        gas_limit: int,
+        max_fee_per_gas: int,
+        max_priority_fee_per_gas: int,
+        to: Optional[str],
+        value: int,
+        data: bytes,
+        payer_data: bytes,
+        block_tag: str | int = "latest",
+    ) -> Optional[Dict[str, Any]]:
+        target = to_checksum_address(to) if to else "0x0000000000000000000000000000000000000000"
+        calldata = selector_of(
+            "checkPayment((uint256,address,uint64,uint64,uint256,uint256,(address,uint256,bytes)[],bytes))"
+        ) + encode(
+            ["(uint256,address,uint64,uint64,uint256,uint256,(address,uint256,bytes)[],bytes)"],
+            [
+                (
+                    chain_id,
+                    to_checksum_address(sender),
+                    nonce,
+                    gas_limit,
+                    max_fee_per_gas,
+                    max_priority_fee_per_gas,
+                    [(target, value, data)],
+                    payer_data,
+                )
+            ],
+        )
+        try:
+            raw = self.eth_call(
+                {"from": to_checksum_address(sender), "to": to_checksum_address(payer), "data": "0x" + calldata.hex()},
+                block_tag=block_tag,
+            )
+            if len(raw) != 96:
+                return None
+            dec_idx, reserve_wei, remaining_wei = decode(["uint8", "uint256", "uint256"], raw)
+            return {
+                "decision_code": int(dec_idx),
+                "decision": CHALLENGE_DECISIONS.get(int(dec_idx), f"Decision({dec_idx})"),
+                "approved": int(dec_idx) == 0,
+                "reserve_wei": int(reserve_wei),
+                "remaining_wei": int(remaining_wei),
+            }
+        except Exception:
+            return None
 
     def call_will_pay(
         self,

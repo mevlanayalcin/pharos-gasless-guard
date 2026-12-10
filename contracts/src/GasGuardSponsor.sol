@@ -29,7 +29,8 @@ contract GasGuardSponsor is ISponsor, IERC165 {
         VoucherAlreadyUsed,
         InvalidVoucherSigner,
         MicroPoolNotMember,
-        MicroPoolExhausted
+        MicroPoolExhausted,
+        SenderMismatch
     }
 
     struct CallPolicy {
@@ -67,7 +68,6 @@ contract GasGuardSponsor is ISponsor, IERC165 {
     uint256 public maxAllowedFeePerGas;
     uint256 public maxAllowedPriorityFeePerGas;
     uint64 public microPoolSlotsRemaining;
-    uint64 public totalApproved;
     uint64 public totalMicroPoolApproved;
 
     mapping(address => mapping(bytes4 => CallPolicy)) private _callPolicies;
@@ -261,6 +261,11 @@ contract GasGuardSponsor is ISponsor, IERC165 {
     }
 
     function willPay(PaymentContext calldata ctx) external override returns (bool willing) {
+        // Native 0x53 execution invokes willPay as the recovered sender; direct callers can only describe themselves.
+        if (ctx.sender != msg.sender) {
+            return false;
+        }
+
         RejectReason reason;
         address target;
         bytes4 selector;
@@ -285,14 +290,18 @@ contract GasGuardSponsor is ISponsor, IERC165 {
             totalMicroPoolApproved += 1;
             remainingAfter = microPoolSlotsRemaining;
         } else {
-            AccountQuota storage q = _quotas[ctx.sender];
+            // Parallel-execution safe: single SSTORE to the sender's own _quotas[msg.sender] slot
+            // (no shared global counter, no block.timestamp read when cooldownSeconds == 0).
+            AccountQuota memory q = _quotas[msg.sender];
             q.remaining -= 1;
             q.used += 1;
-            q.lastUsedAt = uint64(block.timestamp);
+            if (q.cooldownSeconds > 0) {
+                q.lastUsedAt = uint64(block.timestamp);
+            }
+            _quotas[msg.sender] = q;
             remainingAfter = q.remaining;
         }
 
-        totalApproved += 1;
         emit SponsorshipApproved(
             ctx.sender, target, selector, ctx.nonce, ctx.gasLimit, remainingAfter, pol.useMicroPool
         );

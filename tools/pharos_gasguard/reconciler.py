@@ -5,9 +5,10 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass
 from typing import Any, Dict, List, Optional
 
+from eth_abi import decode
 from eth_utils import to_checksum_address
 
-from .constants import ATLANTIC_EXPLORER, TX_TYPE_SPONSORED
+from .constants import ATLANTIC_EXPLORER, CHALLENGE_SPONSOR_ADDRESS, QUOTA_RESERVED_TOPIC, TX_TYPE_SPONSORED
 from .rpc import PharosRpc
 
 
@@ -29,9 +30,28 @@ class TxAttribution:
     vault_delta_wei: Optional[int]
     fee_bearer: str  # SPONSOR_VAULT | SENDER_EOA | UNKNOWN_REVERT
     explorer_url: str
+    quota_reserved_wei: Optional[int] = None
+    quota_remaining_after_log_wei: Optional[int] = None
+    quota_before_wei: Optional[int] = None
+    quota_after_wei: Optional[int] = None
+    quota_delta_wei: Optional[int] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return asdict(self)
+
+
+def _extract_quota_reserved(logs: List[Dict[str, Any]], payer: Optional[str]) -> tuple[Optional[int], Optional[int]]:
+    for lg in logs:
+        topics = lg.get("topics") or []
+        if not topics or str(topics[0]).lower() != QUOTA_RESERVED_TOPIC.lower():
+            continue
+        if payer and lg.get("address") and str(lg["address"]).lower() != payer.lower():
+            continue
+        raw_data = str(lg.get("data") or "0x")
+        if len(raw_data) >= 2 + 128:
+            reserved_wei, remaining_wei = decode(["uint256", "uint256"], bytes.fromhex(raw_data[2:]))
+            return int(reserved_wei), int(remaining_wei)
+    return None, None
 
 
 def inspect_tx_attribution(rpc: PharosRpc, tx_hash: str) -> TxAttribution:
@@ -58,6 +78,11 @@ def inspect_tx_attribution(rpc: PharosRpc, tx_hash: str) -> TxAttribution:
 
     sender_delta: Optional[int] = None
     vault_delta: Optional[int] = None
+    quota_before: Optional[int] = None
+    quota_after: Optional[int] = None
+    quota_delta: Optional[int] = None
+    quota_reserved, quota_rem_log = _extract_quota_reserved(rc.get("logs") or [], payer)
+
     if block_num > 0:
         try:
             b_prev = rpc.get_balance(sender, block_num - 1)
@@ -72,6 +97,36 @@ def inspect_tx_attribution(rpc: PharosRpc, tx_hash: str) -> TxAttribution:
                 vault_delta = v_curr - v_prev
             except Exception:
                 vault_delta = None
+            if (
+                hasattr(rpc, "read_challenge_quota")
+                and (
+                    payer.lower() == CHALLENGE_SPONSOR_ADDRESS.lower()
+                    or (to_addr and to_addr.lower() == CHALLENGE_SPONSOR_ADDRESS.lower())
+                    or quota_reserved is not None
+                )
+            ):
+                target_cs = payer if payer.lower() == CHALLENGE_SPONSOR_ADDRESS.lower() else CHALLENGE_SPONSOR_ADDRESS
+                try:
+                    q_prev = rpc.read_challenge_quota(sender, block_num - 1, target_cs)["remaining_wei"]
+                    q_curr = rpc.read_challenge_quota(sender, block_num, target_cs)["remaining_wei"]
+                    quota_before = int(q_prev)
+                    quota_after = int(q_curr)
+                    quota_delta = quota_after - quota_before
+                except Exception:
+                    pass
+        elif (
+            hasattr(rpc, "read_challenge_quota")
+            and to_addr is not None
+            and to_addr.lower() == CHALLENGE_SPONSOR_ADDRESS.lower()
+        ):
+            try:
+                q_prev = rpc.read_challenge_quota(sender, block_num - 1, CHALLENGE_SPONSOR_ADDRESS)["remaining_wei"]
+                q_curr = rpc.read_challenge_quota(sender, block_num, CHALLENGE_SPONSOR_ADDRESS)["remaining_wei"]
+                quota_before = int(q_prev)
+                quota_after = int(q_curr)
+                quota_delta = quota_after - quota_before
+            except Exception:
+                pass
 
     if tx_type != TX_TYPE_SPONSORED:
         bearer = "SENDER_EOA"
@@ -80,9 +135,12 @@ def inspect_tx_attribution(rpc: PharosRpc, tx_hash: str) -> TxAttribution:
         bearer = "SPONSOR_VAULT"
         outcome = "SPONSORED_SUCCESS"
     else:
-        # On Pharos v18.0, BOTH app-level reverts AND on-chain-included sponsor rejections have tx_type=0x53 & status=0.
-        # Disambiguate using sender balance delta (net of tx value) and SponsorRegistry vault delta!
-        if sender_delta is not None and sender_delta <= -fee_wei and fee_wei > 0:
+        # 3-layer attribution: QuotaReserved log + ChallengeSponsor archive budget delta + sender balance delta.
+        # Shared SponsorRegistry vault deltas alone are noisy under concurrent traffic.
+        if quota_reserved is not None or (quota_delta is not None and quota_delta < 0):
+            bearer = "SPONSOR_VAULT"
+            outcome = "SPONSORED_APP_REVERT"
+        elif sender_delta is not None and sender_delta <= -fee_wei and fee_wei > 0:
             bearer = "SENDER_EOA"
             outcome = "SPONSOR_REJECTED_ON_CHAIN"
         elif (vault_delta is not None and vault_delta <= -fee_wei and fee_wei > 0) or sender_delta == 0:
@@ -112,12 +170,17 @@ def inspect_tx_attribution(rpc: PharosRpc, tx_hash: str) -> TxAttribution:
         vault_delta_wei=vault_delta,
         fee_bearer=bearer,
         explorer_url=f"{ATLANTIC_EXPLORER}/tx/{tx_hash}",
+        quota_reserved_wei=quota_reserved,
+        quota_remaining_after_log_wei=quota_rem_log,
+        quota_before_wei=quota_before,
+        quota_after_wei=quota_after,
+        quota_delta_wei=quota_delta,
     )
 
 
 def format_markdown_table(rows: List[TxAttribution]) -> str:
     lines = [
-        "| TX Hash | Type | Block | Status | Outcome | Sender Δ (wei) | Vault Δ (wei) | Fee Charged (PHRS) | Fee Bearer |",
+        "| TX Hash | Type | Block | Status | Outcome | Sender Δ (wei) | Vault Δ (wei) | Fee Charged (PROS) | Fee Bearer |",
         "| --- | :---: | :---: | :---: | --- | ---: | ---: | ---: | --- |",
     ]
     for r in rows:
@@ -151,6 +214,15 @@ def verify_proof_bundle(rpc: PharosRpc, proofs: List[Dict[str, Any]]) -> Dict[st
         if "expected_vault_delta_wei" in item and item["expected_vault_delta_wei"] is not None:
             if attr.vault_delta_wei != int(item["expected_vault_delta_wei"]):
                 mismatches.append(f"vault_delta {attr.vault_delta_wei} != {item['expected_vault_delta_wei']}")
+        if "expected_quota_reserved_wei" in item:
+            exp_qr = item["expected_quota_reserved_wei"]
+            if (exp_qr is None and attr.quota_reserved_wei is not None) or (
+                exp_qr is not None and attr.quota_reserved_wei != int(exp_qr)
+            ):
+                mismatches.append(f"quota_reserved {attr.quota_reserved_wei} != {exp_qr}")
+        if "expected_quota_delta_wei" in item and item["expected_quota_delta_wei"] is not None:
+            if attr.quota_delta_wei != int(item["expected_quota_delta_wei"]):
+                mismatches.append(f"quota_delta {attr.quota_delta_wei} != {item['expected_quota_delta_wei']}")
         ok = len(mismatches) == 0
         if ok:
             passed += 1

@@ -4,9 +4,15 @@ const REGISTRY = "0x6971878D08a820dCd2ac83a879752788aDE4F6C5";
 const CHAIN_CONFIG = "0x3100000000000000000000000000000000000000";
 const WARMUP_SPONSOR = "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356";
 const CORE_SPONSOR = "0x78e4F60a08118F57b63f063bAC296cC38a4adA66";
+const CHALLENGE_SPONSOR = "0xfa219F1493D5ee63cEbC266327E40F0A299D431B";
+const REFERENCE_APP = "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983";
 const GASGUARD_SPONSOR = "0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e";
 const REF_COUNTER = "0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78";
+const COHORT_A = "0x745Fb15AA3E33a6B240955B053c971667F3A3f24";
+const COHORT_B = "0xB7A6Fc2C9FdD98A3b692b99B114305B9c6114121";
+const COHORT_C = "0x24495Ba84271e02B09AaaaaE28448A08c78957E5";
 const DEFAULT_G = 20_000_000n;
+const QUOTA_RESERVED_TOPIC = "0x4efe7c07b1c032b2c32c584cfba83ea44201aebdfc312825258a9961cceba599";
 
 // Exact 4-byte selectors verified against keccak256 and deployed contracts
 const SEL = {
@@ -16,8 +22,16 @@ const SEL = {
   withdrawalOf: "0x14bf9d2b",
   paused: "0x5c975abb",
   allowanceOf: "0xbfd2385e",
+  remainingBudgetWei: "0x41c354d9",
+  granted: "0x85aa6e09",
   willPay: "0x1e0cf379",
+  checkPayment: "0xba6e0dc6",
   simulateWillPay: "0xb470392f",
+};
+
+const CHALLENGE_DECISIONS = {
+  0: "Approved", 1: "Paused", 2: "WrongChain", 3: "SenderMismatch", 4: "NotSingleCall",
+  5: "WrongTarget", 6: "NonZeroValue", 7: "WrongSelector", 8: "GasLimitTooHigh", 9: "InsufficientBudget",
 };
 
 const REJECT_REASONS = {
@@ -30,9 +44,10 @@ const REJECT_REASONS = {
 };
 
 const DEFAULT_SPONSORS = [
-  { label: "WarmupSponsor (FaucetSponsor)", addr: WARMUP_SPONSOR },
-  { label: "CoreSponsor (TargetedSponsor)", addr: CORE_SPONSOR },
-  { label: "GasGuardSponsor (Self-Deployed)", addr: GASGUARD_SPONSOR },
+  { label: "ChallengeSponsor (Step 2)", addr: CHALLENGE_SPONSOR },
+  { label: "FaucetSponsor (Warmup)", addr: WARMUP_SPONSOR },
+  { label: "TargetedSponsor (Core)", addr: CORE_SPONSOR },
+  { label: "GasGuardSponsor (Companion)", addr: GASGUARD_SPONSOR },
 ];
 
 const state = {
@@ -295,10 +310,10 @@ async function refreshMonitor() {
         <div class="mono" style="font-size:11.5px; color:var(--muted); margin-top:4px">${addr}</div>
         <div class="meter ${healthy ? "" : "bad"}"><div style="width:${pct}%"></div></div>
         <div class="kv">
-          <div class="k">Locked Vault</div><div class="mono">${fmtPhrs(locked, 4)} PHRS</div>
-          <div class="k">Water Level W</div><div class="mono">${fmtPhrs(water, 2)} PHRS</div>
+          <div class="k">Locked Vault</div><div class="mono">${fmtPhrs(locked, 4)} PROS</div>
+          <div class="k">Water Level W</div><div class="mono">${fmtPhrs(water, 2)} PROS</div>
           <div class="k">maxGasPriceOf</div><div class="mono">${Number(cap) / 1e9} Gwei</div>
-          <div class="k">Headroom</div><div class="mono">${fmtPhrs(headroom, 4)} PHRS</div>
+          <div class="k">Headroom</div><div class="mono">${fmtPhrs(headroom, 4)} PROS</div>
           <div class="k">Est. TX Buffer</div><div class="mono">${estTxs.toString()}</div>
         </div>
       </div>
@@ -331,12 +346,33 @@ async function runReconcile(txHash) {
     const senderDelta = BigInt(bCurr) - BigInt(bPrev);
 
     let vaultDelta = null;
+    let quotaReserved = null;
+    let quotaDelta = null;
+    for (const lg of rc.logs || []) {
+      if ((lg.topics?.[0] || "").toLowerCase() === QUOTA_RESERVED_TOPIC) {
+        quotaReserved = readWordBigInt(lg.data || "0x", 0);
+        break;
+      }
+    }
     if (payer) {
       const [vPrev, vCurr] = await Promise.all([
         rpcCall("eth_call", [{ to: REGISTRY, data: SEL.lockedBalanceOf + addrWord(payer) }, "0x" + (blk - 1).toString(16)]),
         rpcCall("eth_call", [{ to: REGISTRY, data: SEL.lockedBalanceOf + addrWord(payer) }, "0x" + blk.toString(16)]),
       ]);
       vaultDelta = readWordBigInt(vCurr, 0) - readWordBigInt(vPrev, 0);
+    }
+    const touchesChallenge =
+      (payer && payer.toLowerCase() === CHALLENGE_SPONSOR.toLowerCase()) ||
+      (tx.to && tx.to.toLowerCase() === CHALLENGE_SPONSOR.toLowerCase()) ||
+      quotaReserved !== null;
+    if (touchesChallenge) {
+      try {
+        const [qPrev, qCurr] = await Promise.all([
+          rpcCall("eth_call", [{ to: CHALLENGE_SPONSOR, data: SEL.remainingBudgetWei + addrWord(tx.from) }, "0x" + (blk - 1).toString(16)]),
+          rpcCall("eth_call", [{ to: CHALLENGE_SPONSOR, data: SEL.remainingBudgetWei + addrWord(tx.from) }, "0x" + blk.toString(16)]),
+        ]);
+        quotaDelta = readWordBigInt(qCurr, 0) - readWordBigInt(qPrev, 0);
+      } catch {}
     }
 
     let outcome = "SELF_PAID_SUCCESS";
@@ -346,6 +382,9 @@ async function runReconcile(txHash) {
       bearer = "SENDER_EOA";
     } else if (status === 1) {
       outcome = "SPONSORED_SUCCESS";
+      bearer = "SPONSOR_VAULT";
+    } else if (quotaReserved !== null || (quotaDelta !== null && quotaDelta < 0n)) {
+      outcome = "SPONSORED_APP_REVERT";
       bearer = "SPONSOR_VAULT";
     } else if (senderDelta <= -fee && fee > 0n) {
       outcome = "SPONSOR_REJECTED_ON_CHAIN";
@@ -358,15 +397,17 @@ async function runReconcile(txHash) {
     out.innerHTML = `
       <div class="card" style="background: var(--panel-alt); margin-bottom:0">
         <div class="row" style="justify-content:space-between">
-          <strong>Archive Reconciliation · Block #${blk}</strong>
+          <strong>3-Layer Archive Reconciliation · Block #${blk}</strong>
           <span class="pill ${bearer === "SPONSOR_VAULT" ? "ok" : "warn"}">${outcome} · Bearer: ${bearer}</span>
         </div>
         <div class="kv">
           <div class="k">TX Hash</div><div class="mono"><a href="${EXPLORER}/tx/${txHash}" target="_blank">${txHash}</a></div>
           <div class="k">Type / Status</div><div class="mono">0x${txType.toString(16)} / status=${status}</div>
           <div class="k">Sender / receipt.payer</div><div class="mono">${tx.from} / ${payer ?? "none"}</div>
-          <div class="k">Fee Charged</div><div class="mono">${fee.toString()} wei (${fmtPhrs(fee, 8)} PHRS)</div>
+          <div class="k">Fee Charged</div><div class="mono">${fee.toString()} wei (${fmtPhrs(fee, 8)} PROS)</div>
           <div class="k">Sender Balance Δ</div><div class="mono">${senderDelta.toString()} wei</div>
+          <div class="k">QuotaReserved Log</div><div class="mono">${quotaReserved !== null ? quotaReserved.toString() + " wei" : "none (not approved / non-ChallengeSponsor)"}</div>
+          <div class="k">ChallengeSponsor Budget Δ</div><div class="mono">${quotaDelta !== null ? quotaDelta.toString() + " wei" : "n/a"}</div>
           <div class="k">Sponsor Vault Δ</div><div class="mono">${vaultDelta !== null ? vaultDelta.toString() + " wei" : "n/a"}</div>
         </div>
       </div>
@@ -466,7 +507,19 @@ async function runPreflightLive() {
     const isTrueHex = (h) => typeof h === "string" && h.startsWith("0x") && BigInt(h) === 1n;
     const wpOk = isTrueHex(wpGuarded);
     let simNote = "";
-    if (payer.toLowerCase() === GASGUARD_SPONSOR.toLowerCase()) {
+    if (payer.toLowerCase() === CHALLENGE_SPONSOR.toLowerCase()) {
+      try {
+        const chkData = encodeWillPayCall(SEL.checkPayment, {
+          chainId: 688689n, sender, nonce, gasLimit, maxFeePerGas: maxFeeWei, maxPriorityFeePerGas: 0n,
+          to, value: 0n, data, payerData: "0x",
+        });
+        const chkRes = await rpcCall("eth_call", [{ from: sender, to: payer, data: chkData }, "latest"]);
+        const decIdx = Number(readWordBigInt(chkRes, 0));
+        const resWei = readWordBigInt(chkRes, 1);
+        const remWei = readWordBigInt(chkRes, 2);
+        simNote = ` [ChallengeSponsor.checkPayment=${CHALLENGE_DECISIONS[decIdx] ?? decIdx}, reserve=${fmtPhrs(resWei, 6)} PROS, remaining=${fmtPhrs(remWei, 6)} PROS]`;
+      } catch {}
+    } else if (payer.toLowerCase() === GASGUARD_SPONSOR.toLowerCase()) {
       try {
         const simData = encodeWillPayCall(SEL.simulateWillPay, {
           chainId: 688689n, sender, nonce, gasLimit, maxFeePerGas: maxFeeWei, maxPriorityFeePerGas: maxFeeWei,
@@ -531,11 +584,13 @@ async function runAccountStatus(addr) {
   const out = document.getElementById("statusOutput");
   out.textContent = `Querying ${addr}...`;
   try {
-    const [proof, nonceHex, balHex, codeHex, allowRaw, regLockRaw, regMaxRaw] = await Promise.all([
+    const [proof, nonceHex, balHex, codeHex, csRemRaw, csGrRaw, allowRaw, regLockRaw, regMaxRaw] = await Promise.all([
       rpcCall("eth_getProof", [addr, [], "latest"]).catch(() => ({})),
       rpcCall("eth_getTransactionCount", [addr, "latest"]),
       rpcCall("eth_getBalance", [addr, "latest"]),
       rpcCall("eth_getCode", [addr, "latest"]),
+      rpcCall("eth_call", [{ to: CHALLENGE_SPONSOR, data: SEL.remainingBudgetWei + addrWord(addr) }, "latest"]),
+      rpcCall("eth_call", [{ to: CHALLENGE_SPONSOR, data: SEL.granted + addrWord(addr) }, "latest"]),
       rpcCall("eth_call", [{ to: WARMUP_SPONSOR, data: SEL.allowanceOf + addrWord(addr) }, "latest"]),
       rpcCall("eth_call", [{ to: REGISTRY, data: SEL.lockedBalanceOf + addrWord(addr) }, "latest"]),
       rpcCall("eth_call", [{ to: REGISTRY, data: SEL.maxGasPriceOf + addrWord(addr) }, "latest"]),
@@ -544,11 +599,13 @@ async function runAccountStatus(addr) {
       address: addr,
       is_exist: Boolean(proof.isExist),
       nonce: Number(BigInt(nonceHex)),
-      balance_phrs: fmtPhrs(BigInt(balHex), 6),
+      balance_pros: fmtPhrs(BigInt(balHex), 6),
       code_bytes: (codeHex.length - 2) / 2,
-      warmup_remaining_phrs: fmtPhrs(readWordBigInt(allowRaw, 0), 6),
-      warmup_period: readWordBigInt(allowRaw, 1).toString(),
-      registry_locked_phrs: fmtPhrs(readWordBigInt(regLockRaw, 0), 6),
+      challenge_sponsor_granted: readWordBigInt(csGrRaw, 0) === 1n,
+      challenge_sponsor_remaining_pros: fmtPhrs(readWordBigInt(csRemRaw, 0), 6),
+      faucet_sponsor_remaining_pros: fmtPhrs(readWordBigInt(allowRaw, 0), 6),
+      faucet_sponsor_period: readWordBigInt(allowRaw, 1).toString(),
+      registry_locked_pros: fmtPhrs(readWordBigInt(regLockRaw, 0), 6),
       registry_max_gas_price_gwei: Number(readWordBigInt(regMaxRaw, 0)) / 1e9,
     };
     out.textContent = JSON.stringify(info, null, 2);
@@ -641,11 +698,13 @@ function setupTabsAndPresets() {
   });
 
   const presets = [
-    { label: "Valid Warmup (ALLOW)", sender: "0x524d286B9891B2d0f1Db1ad95A4Ad47AA53ea685", payer: WARMUP_SPONSOR, to: REF_COUNTER, data: "0xfe0d94c1000000000000000000000000000000000000000000000000000000000000002a", gas: "200000", fee: "1" },
-    { label: "Revert execute(0) (WARN)", sender: "0x524d286B9891B2d0f1Db1ad95A4Ad47AA53ea685", payer: WARMUP_SPONSOR, to: REF_COUNTER, data: "0xfe0d94c10000000000000000000000000000000000000000000000000000000000000000", gas: "200000", fee: "1" },
-    { label: "15M-Gas Allowance Limit (BLOCK)", sender: "0x524d286B9891B2d0f1Db1ad95A4Ad47AA53ea685", payer: WARMUP_SPONSOR, to: REF_COUNTER, data: "0xfe0d94c1000000000000000000000000000000000000000000000000000000000000002a", gas: "15000000", fee: "1" },
-    { label: "Water Level 164 (BLOCK)", sender: "0x524d286B9891B2d0f1Db1ad95A4Ad47AA53ea685", payer: GASGUARD_SPONSOR, to: REF_COUNTER, data: "0xfe0d94c1000000000000000000000000000000000000000000000000000000000000002a", gas: "200000", fee: "1" },
-    { label: "Unactivated 80004 (BLOCK)", sender: "0x0000000000000000000000000000000000000042", payer: WARMUP_SPONSOR, to: REF_COUNTER, data: "0xfe0d94c1000000000000000000000000000000000000000000000000000000000000002a", gas: "200000", fee: "1" },
+    { label: "Step 2: B Control run(1) (ALLOW)", sender: COHORT_B, payer: CHALLENGE_SPONSOR, to: REFERENCE_APP, data: "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001", gas: "100000", fee: "1" },
+    { label: "Step 2: A Revert run(0) (WARN)", sender: COHORT_A, payer: CHALLENGE_SPONSOR, to: REFERENCE_APP, data: "0xa444f5e90000000000000000000000000000000000000000000000000000000000000000", gas: "150000", fee: "1" },
+    { label: "Step 2: C Zero-Budget (BLOCK)", sender: COHORT_C, payer: CHALLENGE_SPONSOR, to: REFERENCE_APP, data: "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001", gas: "100000", fee: "1" },
+    { label: "Step 2: A GasLimit>300k (BLOCK)", sender: COHORT_A, payer: CHALLENGE_SPONSOR, to: REFERENCE_APP, data: "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001", gas: "300001", fee: "1" },
+    { label: "Step 2: A WrongSelector ping() (BLOCK)", sender: COHORT_A, payer: CHALLENGE_SPONSOR, to: REFERENCE_APP, data: "0x5c36b186", gas: "100000", fee: "1" },
+    { label: "Water Level 164 (BLOCK)", sender: COHORT_A, payer: GASGUARD_SPONSOR, to: REF_COUNTER, data: "0xfe0d94c1000000000000000000000000000000000000000000000000000000000000002a", gas: "200000", fee: "1" },
+    { label: "Unactivated 80004 (BLOCK)", sender: "0x0000000000000000000000000000000000000042", payer: CHALLENGE_SPONSOR, to: REFERENCE_APP, data: "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001", gas: "100000", fee: "1" },
   ];
   document.getElementById("preflightPresets").innerHTML = presets
     .map((p, idx) => `<button class="btn secondary sm pf-pre" data-idx="${idx}">${p.label}</button>`)

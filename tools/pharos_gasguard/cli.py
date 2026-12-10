@@ -16,6 +16,7 @@ from eth_utils import to_checksum_address
 from .constants import (
     ATLANTIC_CHAIN_ID,
     ATLANTIC_RPC_URL,
+    CHALLENGE_SPONSOR_ADDRESS,
     CORE_SPONSOR_ADDRESS,
     SPONSOR_REGISTRY_ADDRESS,
     WARMUP_SPONSOR_ADDRESS,
@@ -89,6 +90,7 @@ def cmd_monitor(args: argparse.Namespace) -> int:
                 pairs.append((item, args.max_gas_price_gwei))
     else:
         pairs = [
+            (CHALLENGE_SPONSOR_ADDRESS, args.max_gas_price_gwei),
             (WARMUP_SPONSOR_ADDRESS, args.max_gas_price_gwei),
             (CORE_SPONSOR_ADDRESS, args.max_gas_price_gwei),
         ]
@@ -126,8 +128,9 @@ def cmd_status(args: argparse.Namespace) -> int:
             "is_exist": bool(proof.get("isExist", nonce > 0 or bal > 0)),
             "nonce": nonce,
             "balance_wei": bal,
-            "balance_phrs": bal / 1e18,
+            "balance_pros": bal / 1e18,
             "code_size": len(code),
+            "challenge_sponsor_quota": rpc.read_challenge_quota(addr),
             "warmup_allowance": rpc.read_warmup_allowance(addr),
         }
         reg = rpc.read_registry_state(addr)

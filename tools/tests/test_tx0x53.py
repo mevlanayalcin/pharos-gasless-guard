@@ -405,3 +405,85 @@ def test_prometheus_and_verify_proof_bundle() -> None:
         ],
     )
     assert bad["all_ok"] is False and bad["passed"] == 0
+
+
+def test_challenge_sponsor_check_payment_and_quota_reserved_forensics() -> None:
+    from eth_abi import encode
+    from pharos_gasguard.constants import CHALLENGE_SPONSOR_ADDRESS, QUOTA_RESERVED_TOPIC
+
+    class ChallengeFakeRpc(FakeRpc):
+        def get_code(self, addr: str, tag: str = "latest") -> bytes:
+            if addr.lower() == CHALLENGE_SPONSOR_ADDRESS.lower():
+                return b"\x60\x80"
+            return super().get_code(addr, tag)
+
+        def read_challenge_quota(self, account: str, block_tag: str | int = "latest", challenge_addr: str = CHALLENGE_SPONSOR_ADDRESS) -> Dict[str, Any]:
+            if block_tag == 199:
+                return {"granted": True, "remaining_wei": 20_000_000_000_000_000, "remaining_pros": 0.02}
+            if block_tag == 200:
+                return {"granted": True, "remaining_wei": 19_850_000_000_000_000, "remaining_pros": 0.01985}
+            return {"granted": False, "remaining_wei": 0, "remaining_pros": 0.0}
+
+        def call_challenge_check_payment(self, **kwargs) -> Dict[str, Any]:
+            return {
+                "decision_code": 9,
+                "decision": "InsufficientBudget",
+                "approved": False,
+                "reserve_wei": 150_000_000_000_000,
+                "remaining_wei": 0,
+            }
+
+        def get_tx(self, h: str) -> Dict[str, Any]:
+            return {
+                "type": "0x53",
+                "from": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+                "to": "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983",
+                "payer": CHALLENGE_SPONSOR_ADDRESS,
+            }
+
+        def get_receipt(self, h: str) -> Dict[str, Any]:
+            log_data = "0x" + encode(["uint256", "uint256"], [150_000_000_000_000, 19_850_000_000_000_000]).hex()
+            return {
+                "blockNumber": hex(200),
+                "transactionIndex": hex(0),
+                "status": "0x0",
+                "gasUsed": hex(48_000),
+                "effectiveGasPrice": hex(1_000_000_000),
+                "logs": [
+                    {
+                        "address": CHALLENGE_SPONSOR_ADDRESS,
+                        "topics": [QUOTA_RESERVED_TOPIC],
+                        "data": log_data,
+                    }
+                ],
+            }
+
+        def get_balance(self, addr: str, tag: str | int = "latest") -> int:
+            return 19_979_000_000_000_000
+
+    rpc = ChallengeFakeRpc(will_pay_ok=False)
+    sender = "0x24495Ba84271e02B09AaaaaE28448A08c78957E5"
+    tx = SponsoredTx(
+        chain_id=ATLANTIC_CHAIN_ID,
+        nonce=1,
+        max_priority_fee_per_gas=0,
+        max_fee_per_gas=1_000_000_000,
+        gas_limit=150_000,
+        to="0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983",
+        value=0,
+        data="0xa444f5e9" + "00" * 31 + "01",
+        payer=CHALLENGE_SPONSOR_ADDRESS,
+    )
+    rep = run_preflight(rpc, tx, sender_address=sender)
+    assert rep.verdict == "BLOCK"
+    assert "InsufficientBudget" in rep.summary
+
+    # Verify 3-layer QuotaReserved + archive remainingBudgetWei attribution on app revert
+    attr = inspect_tx_attribution(rpc, "0xcs_revert")
+    assert attr.outcome == "SPONSORED_APP_REVERT"
+    assert attr.fee_bearer == "SPONSOR_VAULT"
+    assert attr.sender_delta_wei == 0
+    assert attr.quota_reserved_wei == 150_000_000_000_000
+    assert attr.quota_before_wei == 20_000_000_000_000_000
+    assert attr.quota_after_wei == 19_850_000_000_000_000
+    assert attr.quota_delta_wei == -150_000_000_000_000

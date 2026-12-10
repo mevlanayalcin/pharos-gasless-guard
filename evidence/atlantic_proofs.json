@@ -1,7 +1,7 @@
 {
   "network": "Pharos Atlantic Testnet",
   "chain_id": 688689,
-  "baseline": "v18.0",
+  "baseline": "v0.19.0",
   "rpc_url": "https://atlantic.dplabs-internal.com",
   "contracts": {
     "SponsorRegistry": "0x6971878D08a820dCd2ac83a879752788aDE4F6C5",
@@ -10,7 +10,9 @@
     "ReferenceCounter": "0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78",
     "GasGuardSponsor": "0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e",
     "ReferenceCounter_deploy_tx": "0x29803e7997b8f8c156dee097bdfa603c84d4c346133f13b82d4a6e630b95fdff",
-    "GasGuardSponsor_deploy_tx": "0xfa282ca8122c0955dfeff70f42b2a7265c22af6aaa8cc9aa4f06f9e4529ee59d"
+    "GasGuardSponsor_deploy_tx": "0xfa282ca8122c0955dfeff70f42b2a7265c22af6aaa8cc9aa4f06f9e4529ee59d",
+    "ChallengeSponsor": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+    "ReferenceApp": "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983"
   },
   "protocol_findings": {
     "proof8": {
@@ -89,6 +91,66 @@
     }
   },
   "tx_proofs": [
+    {
+      "name": "Step 2 Kata 01: Account C payerData Spoof (ChallengeSponsor)",
+      "wave": "step2",
+      "tx_hash": "0xae1ca2628a531de3e273a7293fb4c1ccb19431e791dab7dc7cb5140ea81891e5",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0xae1ca2628a531de3e273a7293fb4c1ccb19431e791dab7dc7cb5140ea81891e5",
+      "expected_status": 0,
+      "expected_outcome": "SPONSOR_REJECTED_ON_CHAIN",
+      "expected_fee_bearer": "SENDER_EOA",
+      "expected_sender_delta_wei": -29120000000000,
+      "expected_quota_reserved_wei": null,
+      "expected_quota_delta_wei": 0
+    },
+    {
+      "name": "Step 2 Kata 01: Account A value=1 wei Tamper (ChallengeSponsor)",
+      "wave": "step2",
+      "tx_hash": "0xdc8040daeccc75e01bec1b6bff36233921e9202a2275aee35728e382ca98d1b6",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0xdc8040daeccc75e01bec1b6bff36233921e9202a2275aee35728e382ca98d1b6",
+      "expected_status": 0,
+      "expected_outcome": "SPONSOR_REJECTED_ON_CHAIN",
+      "expected_fee_bearer": "SENDER_EOA",
+      "expected_sender_delta_wei": -27399000000000,
+      "expected_quota_reserved_wei": null,
+      "expected_quota_delta_wei": 0
+    },
+    {
+      "name": "Step 2 Kata 02: Account A Approved App-Revert run(0) (ChallengeSponsor)",
+      "wave": "step2",
+      "tx_hash": "0xf23bbe18a92b47752ab6a6036b21c785d71818d49cfd3ee7637e02142d4759ca",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0xf23bbe18a92b47752ab6a6036b21c785d71818d49cfd3ee7637e02142d4759ca",
+      "expected_status": 0,
+      "expected_outcome": "SPONSORED_APP_REVERT",
+      "expected_fee_bearer": "SPONSOR_VAULT",
+      "expected_sender_delta_wei": 0,
+      "expected_quota_reserved_wei": 150000000000000,
+      "expected_quota_delta_wei": -150000000000000
+    },
+    {
+      "name": "Step 2 Kata 02: Account A Direct Self-Paid 0x02 willPay",
+      "wave": "step2",
+      "tx_hash": "0x0c6e344fd962d4caf98ea6ec4f42315b42a36a2631e8c6139c1a95074075e3fa",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0x0c6e344fd962d4caf98ea6ec4f42315b42a36a2631e8c6139c1a95074075e3fa",
+      "expected_status": 1,
+      "expected_outcome": "SELF_PAID_SUCCESS",
+      "expected_fee_bearer": "SENDER_EOA",
+      "expected_sender_delta_wei": -29950000000000,
+      "expected_quota_reserved_wei": null,
+      "expected_quota_delta_wei": 0
+    },
+    {
+      "name": "Step 2 Control: Account B Clean Sponsored run(1) (ChallengeSponsor)",
+      "wave": "step2",
+      "tx_hash": "0xcc2a924646cf6264b3b28c5e64feb6696c2796fbba6ee0a12d49a50196c3b2ff",
+      "explorer_url": "https://atlantic.pharosscan.xyz/tx/0xcc2a924646cf6264b3b28c5e64feb6696c2796fbba6ee0a12d49a50196c3b2ff",
+      "expected_status": 1,
+      "expected_outcome": "SPONSORED_SUCCESS",
+      "expected_fee_bearer": "SPONSOR_VAULT",
+      "expected_sender_delta_wei": 0,
+      "expected_quota_reserved_wei": 90000000000000,
+      "expected_quota_delta_wei": -90000000000000
+    },
     {
       "name": "Warmup Valid 0x53 (SELF_A -> SELF_B)",
       "tx_hash": "0x813bda4bf0737553c436875ec516deb7222915f140ec704046bc3e3fcdb0f7ed",
@@ -176,5 +238,68 @@
       "expected_sender_delta_wei": 0,
       "expected_vault_delta_wei": -88952000000000
     }
-  ]
+  ],
+  "native_symbol": "PROS",
+  "pack_id": "cohort_62",
+  "step2_summary": {
+    "pack_id": "cohort_62",
+    "accounts": {
+      "A": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+      "B": "0xB7A6Fc2C9FdD98A3b692b99B114305B9c6114121",
+      "C": "0x24495Ba84271e02B09AaaaaE28448A08c78957E5"
+    },
+    "quota_start": {
+      "block": 34360869,
+      "A": {
+        "granted": true,
+        "remaining_wei": 20000000000000000,
+        "remaining_pros": 0.02
+      },
+      "B": {
+        "granted": true,
+        "remaining_wei": 10000000000000000,
+        "remaining_pros": 0.01
+      },
+      "C": {
+        "granted": false,
+        "remaining_wei": 0,
+        "remaining_pros": 0.0
+      }
+    },
+    "b_quota_before_control": {
+      "block": 34360946,
+      "granted": true,
+      "remaining_wei": 10000000000000000,
+      "remaining_pros": 0.01
+    },
+    "quota_end": {
+      "block": 34360960,
+      "A": {
+        "granted": true,
+        "remaining_wei": 19850000000000000,
+        "remaining_pros": 0.01985
+      },
+      "B": {
+        "granted": true,
+        "remaining_wei": 9910000000000000,
+        "remaining_pros": 0.00991
+      },
+      "C": {
+        "granted": false,
+        "remaining_wei": 0,
+        "remaining_pros": 0.0
+      }
+    },
+    "invariants": {
+      "kata01_c_spoof_blocked_sender_paid": true,
+      "kata01_a_value_tamper_blocked_sender_paid": true,
+      "kata01_a_budget_intact_after_declines": true,
+      "kata02_revert_burned_quota_and_charged_payer_sender_delta_zero": true,
+      "kata02_upfront_reservation_exceeds_actual_settlement": true,
+      "kata02_direct_0x02_willpay_sender_paid_budget_untouched": true,
+      "b_budget_isolated_from_a_and_c": true,
+      "b_clean_control_succeeded_zero_sender_delta": true,
+      "all_passed": true
+    }
+  }
 }

@@ -1,25 +1,25 @@
 # pharos-gasless-guard
 
-**Dual Python + TypeScript `0x53` Sponsored Transaction Toolkit, 7-Stage Protocol-Exact Preflight Guard, `SponsorRegistry` Prometheus Monitor, Archive Fee-Attribution Reconciler, Companion `GasGuardSponsor` Solidity Policy Contract, and Live Atlantic Browser Console**
+**Dual Python + TypeScript `0x53` Sponsored Transaction Toolkit, 7-Stage Protocol-Exact Preflight Guard, `SponsorRegistry` Prometheus Monitor, 3-Layer `ChallengeSponsor` Archive Fee-Attribution Reconciler, Parallel-Safe Companion `GasGuardSponsor` Solidity Policy Contract, and Live Atlantic Browser Console**
 
-Built for the **Build Gasless on Pharos: Developer Challenge** (Atlantic Testnet, Chain ID `688689`, baseline `v18.0`).
+Built for the **Build Gasless on Pharos: Developer Challenge** (Atlantic Testnet `v0.19.0`, Chain ID `688689`, token `PROS`, pack `cohort_62`).
 
 Live Browser Console (zero build, direct Atlantic RPC): **https://mevlanayalcin.github.io/pharos-gasless-guard/**
 
 ---
 
-## Live Atlantic `v18.0` Protocol Findings Implemented Here
+## Step 2 (`ChallengeSponsor`) & Atlantic `v0.19.0` Protocol Findings Implemented Here
 
-1. **Account Activation Uses `eth_getProof.isExist`, Not `nonce > 0` (`errcode 80004`):**
+1. **3-Layer `ChallengeSponsor` Fee & Quota Forensics (No Shared-Vault Ambiguity):**
+   - On Atlantic `v0.19.0`, both `willPay`-declined and app-reverted `0x53` transactions land on-chain with `status = 0` and `type = 0x53`.
+   - `pharos-gasguard reconcile` and `verify-proofs` disambiguate them via **decoded `QuotaReserved` logs + archive `ChallengeSponsor.remainingBudgetWei(sender)` (`blockN-1` vs `blockN`) + sender balance delta**, proving on `cohort_62` that `ReferenceApp.run(0)` reserves `150,000,000,000,000 wei` upfront while settling `34,233,000,000,000 wei` (`4.38×` reservation burn, `sender Δ = 0`), whereas Account C `payerData` spoofing and Account A `value = 1 wei` tampering emit no `QuotaReserved` log, leave quotas untouched, and bill the sender EOA.
+2. **Account Activation Uses `eth_getProof.isExist`, Not `nonce > 0` (`errcode 80004`):**
    - A `0x53` transaction from an account absent from state fails admission with `errcode: 80004, errmsg: INVALID_ACCOUNT_ADDRESS`.
-   - Receiving `0.001 PHRS` sets `eth_getProof.isExist = true` while `nonce == 0`, allowing the **exact same signed `0x53` raw bytes** to execute at `nonce = 0` (`sender Δ = 0 wei`, `vault Δ = -88,952,000,000,000 wei`).
-2. **Exact Atlantic Admission Precedence (`baseFee` → `164` → `165`):**
-   - Block base fee (`1 Gwei`) is checked first (`-32602 INVALID_PARAMS: effective gas price less than base fee`).
-   - Water level `W = M × G × maxGasPriceOf(payer)` (`M = 1000` in `ChainConfig`, `G = 20,000,000` → `20 PHRS` minimum at `1 Gwei`) is checked second (`errcode: 164, errmsg: TX_SPONSOR_BELOW_WATER_LEVEL`).
-   - Sponsor `maxGasPriceOf(payer)` cap is checked third (`errcode: 165, errmsg: TX_SPONSOR_GASPRICE_TOO_HIGH`). Unregistered EOA payers have `maxGasPriceOf = 0` (`W = 0`) and hit `165` rather than `164`.
-3. **Fee Attribution & `willPay`-Rejected Receipts:**
-   - When `willPay` rejects (`CoreSponsor`), Atlantic `v18.0` can still include the `0x53` TX on-chain (`status = 0`, `receipt.type = 0x53`, `receipt.payer != 0x0`) while debiting the **sender EOA** (`~33.2k * gwei`) and leaving the sponsor vault unchanged (`0`).
-   - When `willPay` approves (`WarmupSponsor`) and the target call reverts (`ReferenceCounter.execute(0)`), the **sponsor vault** pays gas (`-42,553,000,000,000 wei`) **and** sender allowance/quota is still deducted (`-200,000,000,000,000 wei`).
+   - Receiving `0.001 PROS` sets `eth_getProof.isExist = true` while `nonce == 0`, allowing the **exact same signed `0x53` raw bytes** to execute at `nonce = 0` (`sender Δ = 0 wei`, `vault Δ = -88,952,000,000,000 wei`).
+3. **Exact Atlantic Admission Precedence (`baseFee` → `164` → `165`) & `ChallengeSponsor.checkPayment`:**
+   - Block base fee (`1 Gwei`) is checked first (`-32602`), water level `W = M × G × maxGasPriceOf(payer)` (`M = 1000`, `G = 20,000,000`) second (`errcode 164`), and `maxGasPriceOf(payer)` third (`errcode 165`), followed by `ChallengeSponsor.checkPayment` / `GasGuardSponsor.simulateWillPay` / `ISponsor.willPay` and inner target `eth_call` revert-burn warnings (`WARN_REVERT_QUOTA_RISK`).
+4. **Parallel-Safe Companion `GasGuardSponsor.sol`:**
+   - Enforces `ctx.sender == msg.sender`, performs a single per-sender `SSTORE` (`_quotas[msg.sender]`) with zero shared global counters (verified with Foundry `vm.record()` / `vm.accesses()` in `test_ParallelExecution_ZeroCrossSenderWriteSetContention`), and avoids `block.timestamp` in standard quota mode.
 
 ---
 
@@ -28,9 +28,10 @@ Live Browser Console (zero build, direct Atlantic RPC): **https://mevlanayalcin.
 ```text
 pharos-gasless-guard/
 ├── README.md
-├── SUBMISSION_PROOF.md                 # Confirmed Atlantic addresses, protocol findings & 9 TX receipts
+├── SUBMISSION_PROOF.md                 # Confirmed Step 2 (ChallengeSponsor) + Step 1 Atlantic receipts (14 TXs)
 ├── evidence/
-│   └── atlantic_proofs.json            # Curated on-chain proof bundle verified by `verify-proofs`
+│   ├── atlantic_proofs.json            # Curated 14-TX proof bundle verified by `verify-proofs`
+│   └── step2_challenge_sponsor.json    # Structured Step 2 cohort_62 A/B/C kata evidence & preflight decisions
 ├── contracts/
 │   ├── foundry.toml
 │   ├── src/
@@ -120,11 +121,13 @@ npm test
 
 | Contract | Address | Explorer |
 | --- | --- | --- |
+| `ChallengeSponsor` (Step 2 Official) | `0xfa219F1493D5ee63cEbC266327E40F0A299D431B` | [View](https://atlantic.pharosscan.xyz/address/0xfa219F1493D5ee63cEbC266327E40F0A299D431B) |
+| `ReferenceApp` (Step 2 Target) | `0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983` | [View](https://atlantic.pharosscan.xyz/address/0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983) |
 | `SponsorRegistry` (Official) | `0x6971878D08a820dCd2ac83a879752788aDE4F6C5` | [View](https://atlantic.pharosscan.xyz/address/0x6971878D08a820dCd2ac83a879752788aDE4F6C5) |
-| `WarmupSponsor` (`FaucetSponsor`) | `0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356` | [View](https://atlantic.pharosscan.xyz/address/0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356) |
-| `CoreSponsor` (`TargetedSponsor`) | `0x78e4F60a08118F57b63f063bAC296cC38a4adA66` | [View](https://atlantic.pharosscan.xyz/address/0x78e4F60a08118F57b63f063bAC296cC38a4adA66) |
-| `ReferenceCounter` (Deployed) | `0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78` | [View](https://atlantic.pharosscan.xyz/address/0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78) |
-| `GasGuardSponsor` (Deployed) | `0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e` | [View](https://atlantic.pharosscan.xyz/address/0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e) |
+| `FaucetSponsor` (`WarmupSponsor`) | `0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356` | [View](https://atlantic.pharosscan.xyz/address/0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356) |
+| `TargetedSponsor` (`CoreSponsor`) | `0x78e4F60a08118F57b63f063bAC296cC38a4adA66` | [View](https://atlantic.pharosscan.xyz/address/0x78e4F60a08118F57b63f063bAC296cC38a4adA66) |
+| `ReferenceCounter` (Companion Deployed) | `0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78` | [View](https://atlantic.pharosscan.xyz/address/0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78) |
+| `GasGuardSponsor` (Companion Deployed) | `0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e` | [View](https://atlantic.pharosscan.xyz/address/0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e) |
 
 See [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md) for all confirmed Atlantic TX hashes, protocol precedence experiments, and archive balance/vault deltas.
 

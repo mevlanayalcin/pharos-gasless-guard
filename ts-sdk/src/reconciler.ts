@@ -1,5 +1,5 @@
-import { type Address, type Hex, getAddress } from "viem";
-import { TX_TYPE_SPONSORED } from "./constants.js";
+import { type Address, type Hex, decodeAbiParameters, getAddress } from "viem";
+import { CHALLENGE_SPONSOR_ADDRESS, QUOTA_RESERVED_TOPIC, TX_TYPE_SPONSORED } from "./constants.js";
 import type { RpcLike } from "./rpc.js";
 
 export type FeeOutcome =
@@ -24,6 +24,22 @@ export interface TxAttribution {
   feeChargedWei: bigint;
   senderDeltaWei: bigint | null;
   vaultDeltaWei: bigint | null;
+  quotaReservedWei: bigint | null;
+  quotaDeltaWei: bigint | null;
+}
+
+function extractQuotaReserved(logs: any[] | undefined, payer: Address | null): bigint | null {
+  if (!Array.isArray(logs)) return null;
+  for (const lg of logs) {
+    const topic0 = String(lg?.topics?.[0] ?? "").toLowerCase();
+    if (topic0 !== QUOTA_RESERVED_TOPIC.toLowerCase()) continue;
+    if (payer && lg?.address && String(lg.address).toLowerCase() !== payer.toLowerCase()) continue;
+    if (typeof lg?.data === "string" && lg.data.length >= 130) {
+      const [reservedWei] = decodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], lg.data as Hex);
+      return reservedWei;
+    }
+  }
+  return null;
 }
 
 export async function reconcileTx(rpc: RpcLike, txHash: Hex): Promise<TxAttribution> {
@@ -42,6 +58,8 @@ export async function reconcileTx(rpc: RpcLike, txHash: Hex): Promise<TxAttribut
 
   let senderDeltaWei: bigint | null = null;
   let vaultDeltaWei: bigint | null = null;
+  let quotaDeltaWei: bigint | null = null;
+  const quotaReservedWei = extractQuotaReserved(rc.logs, payer);
   if (blockNumber > 0) {
     try {
       const [bPrev, bCurr] = await Promise.all([
@@ -63,6 +81,21 @@ export async function reconcileTx(rpc: RpcLike, txHash: Hex): Promise<TxAttribut
         vaultDeltaWei = null;
       }
     }
+    const isChallenge =
+      (payer && payer.toLowerCase() === CHALLENGE_SPONSOR_ADDRESS.toLowerCase()) ||
+      quotaReservedWei !== null;
+    if (isChallenge && rpc.readChallengeQuota) {
+      try {
+        const targetSponsor = payer ?? CHALLENGE_SPONSOR_ADDRESS;
+        const [qPrev, qCurr] = await Promise.all([
+          rpc.readChallengeQuota(sender, blockNumber - 1, targetSponsor),
+          rpc.readChallengeQuota(sender, blockNumber, targetSponsor),
+        ]);
+        quotaDeltaWei = qCurr.remainingWei - qPrev.remainingWei;
+      } catch {
+        quotaDeltaWei = null;
+      }
+    }
   }
 
   let feeBearer: FeeBearer;
@@ -73,6 +106,9 @@ export async function reconcileTx(rpc: RpcLike, txHash: Hex): Promise<TxAttribut
   } else if (status === 1) {
     feeBearer = "SPONSOR_VAULT";
     outcome = "SPONSORED_SUCCESS";
+  } else if (quotaReservedWei !== null || (quotaDeltaWei !== null && quotaDeltaWei < 0n)) {
+    feeBearer = "SPONSOR_VAULT";
+    outcome = "SPONSORED_APP_REVERT";
   } else if (senderDeltaWei !== null && senderDeltaWei <= -feeChargedWei && feeChargedWei > 0n) {
     feeBearer = "SENDER_EOA";
     outcome = "SPONSOR_REJECTED_ON_CHAIN";
@@ -96,5 +132,7 @@ export async function reconcileTx(rpc: RpcLike, txHash: Hex): Promise<TxAttribut
     feeChargedWei,
     senderDeltaWei,
     vaultDeltaWei,
+    quotaReservedWei,
+    quotaDeltaWei,
   };
 }

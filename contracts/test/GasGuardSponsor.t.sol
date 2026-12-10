@@ -297,4 +297,42 @@ contract GasGuardSponsorTest is Test {
         assertEq(sponsor.microPoolSlotsRemaining(), 0);
         assertEq(sponsor.totalMicroPoolApproved(), 1);
     }
+
+    function test_SenderMismatchRejected() public {
+        // Account C directly calling willPay with ctx.sender == accountA must be declined without touching A's quota.
+        PaymentContext memory spoofedSenderCtx = _ctx(
+            accountA, 0, address(counter), 0, abi.encodeCall(ReferenceCounter.execute, (1)), 150_000, ""
+        );
+        vm.prank(accountC);
+        assertFalse(sponsor.willPay(spoofedSenderCtx));
+        assertEq(sponsor.quotaOf(accountA).remaining, 5);
+        assertEq(sponsor.quotaOf(accountA).used, 0);
+    }
+
+    function test_ParallelExecution_ZeroCrossSenderWriteSetContention() public {
+        PaymentContext memory ctxA = _ctx(
+            accountA, 0, address(counter), 0, abi.encodeCall(ReferenceCounter.execute, (1)), 150_000, ""
+        );
+        PaymentContext memory ctxB = _ctx(
+            accountB, 0, address(counter), 0, abi.encodeCall(ReferenceCounter.execute, (2)), 150_000, ""
+        );
+
+        vm.record();
+        vm.prank(accountA);
+        assertTrue(sponsor.willPay(ctxA));
+        (, bytes32[] memory writesA) = vm.accesses(address(sponsor));
+
+        vm.record();
+        vm.prank(accountB);
+        assertTrue(sponsor.willPay(ctxB));
+        (, bytes32[] memory writesB) = vm.accesses(address(sponsor));
+
+        assertEq(writesA.length, 1);
+        assertEq(writesB.length, 1);
+        for (uint256 i = 0; i < writesA.length; i++) {
+            for (uint256 j = 0; j < writesB.length; j++) {
+                assertTrue(writesA[i] != writesB[j], "Cross-sender write-set contention detected");
+            }
+        }
+    }
 }

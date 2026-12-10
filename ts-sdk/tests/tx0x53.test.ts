@@ -109,7 +109,7 @@ class FakeRpc implements RpcLike {
     return this.opts.lockedWei ?? 1000n * 10n ** 18n;
   }
 
-  async readRegistryState(payer: Address, registry = WARMUP_SPONSOR_ADDRESS): Promise<RegistryState> {
+  async readRegistryState(payer: Address, registry: Address = WARMUP_SPONSOR_ADDRESS): Promise<RegistryState> {
     return {
       registry,
       payer,
@@ -277,4 +277,48 @@ test("preflight checks activation isExist, admission precedence, monitor, and 4 
   assert.equal(r3.outcome, "SPONSOR_REJECTED_ON_CHAIN");
   assert.equal(r3.feeBearer, "SENDER_EOA");
   assert.equal((await reconcileTx(rpc, "0x40")).outcome, "SELF_PAID_SUCCESS");
+});
+
+test("reconcileTx decodes ChallengeSponsor QuotaReserved log and archive quota delta", async () => {
+  const { encodeAbiParameters } = await import("viem");
+  const { CHALLENGE_SPONSOR_ADDRESS, QUOTA_RESERVED_TOPIC } = await import("../src/index.js");
+  const logData = encodeAbiParameters(
+    [{ type: "uint256" }, { type: "uint256" }],
+    [150_000_000_000_000n, 19_850_000_000_000_000n],
+  );
+  const base = new FakeRpc();
+  const csRpc: RpcLike = {
+    getBlock: () => base.getBlock(),
+    getBalance: async () => 19_979_000_000_000_000n,
+    getNonce: () => base.getNonce(),
+    getCode: (a) => base.getCode(a),
+    getAccountProof: () => base.getAccountProof(),
+    ethCall: (t) => base.ethCall(t),
+    readChainConfig: () => base.readChainConfig(),
+    readLockedBalanceAt: async () => 409n * 10n ** 18n,
+    readRegistryState: (p, r) => base.readRegistryState(p, r),
+    callWillPay: () => base.callWillPay(),
+    readChallengeQuota: async (_acct, tag) =>
+      tag === 199
+        ? { granted: true, remainingWei: 20_000_000_000_000_000n }
+        : { granted: true, remainingWei: 19_850_000_000_000_000n },
+    getTx: async () => ({
+      type: "0x53",
+      from: "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+      payer: CHALLENGE_SPONSOR_ADDRESS,
+    }),
+    getReceipt: async () => ({
+      blockNumber: "0xc8",
+      status: "0x0",
+      gasUsed: "0xbb80",
+      effectiveGasPrice: "0x3b9aca00",
+      logs: [{ address: CHALLENGE_SPONSOR_ADDRESS, topics: [QUOTA_RESERVED_TOPIC], data: logData }],
+    }),
+  };
+  const attr = await reconcileTx(csRpc, "0xdeadbeef" as Hex);
+  assert.equal(attr.outcome, "SPONSORED_APP_REVERT");
+  assert.equal(attr.feeBearer, "SPONSOR_VAULT");
+  assert.equal(attr.senderDeltaWei, 0n);
+  assert.equal(attr.quotaReservedWei, 150_000_000_000_000n);
+  assert.equal(attr.quotaDeltaWei, -150_000_000_000_000n);
 });

@@ -81,6 +81,7 @@ contract GasGuardFuzzTest is Test {
             calls: calls,
             payerData: ""
         });
+        vm.prank(attacker);
         assertFalse(sponsor.willPay(atkCtx));
 
         // Account A violating gasLimit, fee cap, or nonzero value must also fail
@@ -95,6 +96,7 @@ contract GasGuardFuzzTest is Test {
                 calls: calls,
                 payerData: ""
             });
+            vm.prank(accountA);
             assertFalse(sponsor.willPay(badACtx));
         }
 
@@ -130,6 +132,7 @@ contract GasGuardFuzzTest is Test {
                 calls: calls,
                 payerData: ""
             });
+            vm.prank(accountA);
             bool ok = sponsor.willPay(ctx);
             if (i < 5) {
                 assertTrue(ok);

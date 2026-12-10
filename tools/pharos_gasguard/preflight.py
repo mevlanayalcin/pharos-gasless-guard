@@ -68,6 +68,12 @@ def classify_rpc_error(message: str) -> str:
         return "SPONSOR_BELOW_WATER_LEVEL (164): SponsorRegistry lockedBalance < M * G * maxGasPriceOf(payer)."
     if "165" in low or "gasprice_too_high" in low:
         return "SPONSOR_GASPRICE_TOO_HIGH (165): tx.maxFeePerGas > SponsorRegistry.maxGasPriceOf(payer)."
+    if "withdraw_pending" in low:
+        return "SPONSOR_WITHDRAW_PENDING: Payer has a pending SponsorRegistry withdrawal and cannot sponsor until resolved."
+    if "payer_auth_null" in low:
+        return "TX_GAS_PAYER_AUTH_NULL: Malformed or missing payer authorization fields on 0x53 transaction."
+    if "tx_decode_failed" in low:
+        return "TX_DECODE_FAILED: Invalid 0x53 RLP encoding (check minimal big-endian r/s with leading zeros stripped)."
     if "effective gas price less than base fee" in low:
         return "FEE_BELOW_BASE_FEE: tx.maxFeePerGas < block baseFeePerGas."
     if "willpay" in low or "sponsor" in low:
@@ -288,6 +294,23 @@ def run_preflight(
         except Exception:
             pass
 
+        # Optional ChallengeSponsor.checkPayment diagnostic (v0.19.0 / Step 2)
+        challenge_preview = None
+        if hasattr(rpc, "call_challenge_check_payment"):
+            challenge_preview = rpc.call_challenge_check_payment(
+                payer=payer_cs,
+                chain_id=tx.chain_id,
+                sender=resolved_sender,
+                nonce=tx.nonce,
+                gas_limit=tx.gas_limit,
+                max_fee_per_gas=tx.max_fee_per_gas,
+                max_priority_fee_per_gas=tx.max_priority_fee_per_gas,
+                to=tx.to,
+                value=tx.value,
+                data=data_b,
+                payer_data=pdata_b,
+            )
+
         wp_ok, wp_msg = rpc.call_will_pay(
             payer=payer_cs,
             chain_id=tx.chain_id,
@@ -301,12 +324,22 @@ def run_preflight(
             data=data_b,
             payer_data=pdata_b,
         )
+        diag_tags: List[str] = []
+        if challenge_preview is not None:
+            diag_tags.append(
+                f"ChallengeSponsor.checkPayment={challenge_preview['decision']} "
+                f"(reserve={challenge_preview['reserve_wei']}, remaining={challenge_preview['remaining_wei']})"
+            )
+        if sim_reason:
+            diag_tags.append(f"GasGuard reason={sim_reason}")
+        suffix = f" [{'; '.join(diag_tags)}]" if diag_tags else ""
+        metrics = {"sim_reason": sim_reason, "challenge_preview": challenge_preview}
         if not wp_ok:
-            full_msg = f"{wp_msg}" + (f" [GasGuard reason={sim_reason}]" if sim_reason else "")
+            full_msg = f"{wp_msg}{suffix}"
             block_reason = block_reason or full_msg
-            checks.append(CheckResult("payer_auth", "FAIL", full_msg, {"sim_reason": sim_reason}))
+            checks.append(CheckResult("payer_auth", "FAIL", full_msg, metrics))
         else:
-            checks.append(CheckResult("payer_auth", "PASS", wp_msg, {"sim_reason": sim_reason}))
+            checks.append(CheckResult("payer_auth", "PASS", f"{wp_msg}{suffix}", metrics))
 
     # 5. Inner target execution revert risk
     if tx.to:

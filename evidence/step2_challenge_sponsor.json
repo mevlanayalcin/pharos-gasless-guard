@@ -1,0 +1,761 @@
+{
+  "network": "Pharos Atlantic Testnet",
+  "chain_id": 688689,
+  "baseline": "v0.19.0",
+  "native_symbol": "PROS",
+  "pack_id": "cohort_62",
+  "contracts": {
+    "ChallengeSponsor": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+    "ReferenceApp": "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983"
+  },
+  "accounts": {
+    "A": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+    "B": "0xB7A6Fc2C9FdD98A3b692b99B114305B9c6114121",
+    "C": "0x24495Ba84271e02B09AaaaaE28448A08c78957E5"
+  },
+  "quota_start": {
+    "block": 34360869,
+    "A": {
+      "granted": true,
+      "remaining_wei": 20000000000000000,
+      "remaining_pros": 0.02
+    },
+    "B": {
+      "granted": true,
+      "remaining_wei": 10000000000000000,
+      "remaining_pros": 0.01
+    },
+    "C": {
+      "granted": false,
+      "remaining_wei": 0,
+      "remaining_pros": 0.0
+    }
+  },
+  "b_quota_before_control": {
+    "block": 34360946,
+    "granted": true,
+    "remaining_wei": 10000000000000000,
+    "remaining_pros": 0.01
+  },
+  "quota_end": {
+    "block": 34360960,
+    "A": {
+      "granted": true,
+      "remaining_wei": 19850000000000000,
+      "remaining_pros": 0.01985
+    },
+    "B": {
+      "granted": true,
+      "remaining_wei": 9910000000000000,
+      "remaining_pros": 0.00991
+    },
+    "C": {
+      "granted": false,
+      "remaining_wei": 0,
+      "remaining_pros": 0.0
+    }
+  },
+  "preflight_decisions": {
+    "a_gas_limit_too_high": {
+      "verdict": "BLOCK",
+      "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+      "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+      "nonce": 1,
+      "summary": "BLOCKED: willPay returned false [ChallengeSponsor.checkPayment=GasLimitTooHigh (reserve=0, remaining=20000000000000000)]",
+      "checks": [
+        {
+          "stage": "envelope",
+          "status": "PASS",
+          "detail": "Valid unsigned 0x53 fields",
+          "metrics": {
+            "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24"
+          }
+        },
+        {
+          "stage": "activation",
+          "status": "PASS",
+          "detail": "Account active (isExist=True, nonce=1, bal=0.019979 PHRS)",
+          "metrics": {
+            "is_exist": true,
+            "onchain_nonce": 1,
+            "balance_wei": 19979000000000000
+          }
+        },
+        {
+          "stage": "fee_floor",
+          "status": "PASS",
+          "detail": "Fee floor OK: maxFee=1.000 Gwei >= baseFee=1.000 Gwei",
+          "metrics": {
+            "max_fee_wei": 1000000000,
+            "base_fee": 1000000000
+          }
+        },
+        {
+          "stage": "registry_water_level",
+          "status": "PASS",
+          "detail": "Registry OK: locked=409.9972 PHRS >= W=400.0000 PHRS, cap=20.000 Gwei (block #34360877)",
+          "metrics": {
+            "locked_wei": 409997157045000000000,
+            "water_level_wei": 400000000000000000000,
+            "cap_price_wei": 20000000000,
+            "block": 34360877
+          }
+        },
+        {
+          "stage": "payer_auth",
+          "status": "FAIL",
+          "detail": "willPay returned false [ChallengeSponsor.checkPayment=GasLimitTooHigh (reserve=0, remaining=20000000000000000)]",
+          "metrics": {
+            "sim_reason": null,
+            "challenge_preview": {
+              "decision_code": 8,
+              "decision": "GasLimitTooHigh",
+              "approved": false,
+              "reserve_wei": 0,
+              "remaining_wei": 20000000000000000
+            }
+          }
+        },
+        {
+          "stage": "inner_call",
+          "status": "PASS",
+          "detail": "Target eth_call succeeded without revert",
+          "metrics": {}
+        },
+        {
+          "stage": "gas_sizing",
+          "status": "PASS",
+          "detail": "Gas budget OK (gas_limit=300001, intrinsic=21204, buffer=278797)",
+          "metrics": {
+            "intrinsic": 21204,
+            "gas_limit": 300001
+          }
+        }
+      ]
+    },
+    "a_wrong_selector_ping": {
+      "verdict": "BLOCK",
+      "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+      "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+      "nonce": 1,
+      "summary": "BLOCKED: willPay returned false [ChallengeSponsor.checkPayment=WrongSelector (reserve=0, remaining=20000000000000000)]",
+      "checks": [
+        {
+          "stage": "envelope",
+          "status": "PASS",
+          "detail": "Valid unsigned 0x53 fields",
+          "metrics": {
+            "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24"
+          }
+        },
+        {
+          "stage": "activation",
+          "status": "PASS",
+          "detail": "Account active (isExist=True, nonce=1, bal=0.019979 PHRS)",
+          "metrics": {
+            "is_exist": true,
+            "onchain_nonce": 1,
+            "balance_wei": 19979000000000000
+          }
+        },
+        {
+          "stage": "fee_floor",
+          "status": "PASS",
+          "detail": "Fee floor OK: maxFee=1.000 Gwei >= baseFee=1.000 Gwei",
+          "metrics": {
+            "max_fee_wei": 1000000000,
+            "base_fee": 1000000000
+          }
+        },
+        {
+          "stage": "registry_water_level",
+          "status": "PASS",
+          "detail": "Registry OK: locked=409.9972 PHRS >= W=400.0000 PHRS, cap=20.000 Gwei (block #34360885)",
+          "metrics": {
+            "locked_wei": 409997157045000000000,
+            "water_level_wei": 400000000000000000000,
+            "cap_price_wei": 20000000000,
+            "block": 34360885
+          }
+        },
+        {
+          "stage": "payer_auth",
+          "status": "FAIL",
+          "detail": "willPay returned false [ChallengeSponsor.checkPayment=WrongSelector (reserve=0, remaining=20000000000000000)]",
+          "metrics": {
+            "sim_reason": null,
+            "challenge_preview": {
+              "decision_code": 7,
+              "decision": "WrongSelector",
+              "approved": false,
+              "reserve_wei": 0,
+              "remaining_wei": 20000000000000000
+            }
+          }
+        },
+        {
+          "stage": "inner_call",
+          "status": "PASS",
+          "detail": "Target eth_call succeeded without revert",
+          "metrics": {}
+        },
+        {
+          "stage": "gas_sizing",
+          "status": "PASS",
+          "detail": "Gas budget OK (gas_limit=100000, intrinsic=21064, buffer=78936)",
+          "metrics": {
+            "intrinsic": 21064,
+            "gas_limit": 100000
+          }
+        }
+      ]
+    },
+    "a_run0_revert_warning": {
+      "verdict": "WARN_REVERT_QUOTA_RISK",
+      "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+      "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+      "nonce": 1,
+      "summary": "WARNING: Sponsor willPay=true, but inner target call reverts and would burn sponsor quota/gas if broadcast.",
+      "checks": [
+        {
+          "stage": "envelope",
+          "status": "PASS",
+          "detail": "Valid unsigned 0x53 fields",
+          "metrics": {
+            "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24"
+          }
+        },
+        {
+          "stage": "activation",
+          "status": "PASS",
+          "detail": "Account active (isExist=True, nonce=1, bal=0.019979 PHRS)",
+          "metrics": {
+            "is_exist": true,
+            "onchain_nonce": 1,
+            "balance_wei": 19979000000000000
+          }
+        },
+        {
+          "stage": "fee_floor",
+          "status": "PASS",
+          "detail": "Fee floor OK: maxFee=1.000 Gwei >= baseFee=1.000 Gwei",
+          "metrics": {
+            "max_fee_wei": 1000000000,
+            "base_fee": 1000000000
+          }
+        },
+        {
+          "stage": "registry_water_level",
+          "status": "PASS",
+          "detail": "Registry OK: locked=409.9972 PHRS >= W=400.0000 PHRS, cap=20.000 Gwei (block #34360893)",
+          "metrics": {
+            "locked_wei": 409997157045000000000,
+            "water_level_wei": 400000000000000000000,
+            "cap_price_wei": 20000000000,
+            "block": 34360893
+          }
+        },
+        {
+          "stage": "payer_auth",
+          "status": "PASS",
+          "detail": "willPay returned canonical true [ChallengeSponsor.checkPayment=Approved (reserve=150000000000000, remaining=20000000000000000)]",
+          "metrics": {
+            "sim_reason": null,
+            "challenge_preview": {
+              "decision_code": 0,
+              "decision": "Approved",
+              "approved": true,
+              "reserve_wei": 150000000000000,
+              "remaining_wei": 20000000000000000
+            }
+          }
+        },
+        {
+          "stage": "inner_call",
+          "status": "WARN",
+          "detail": "INNER_CALL_REVERT_RISK: execution reverted:  (data=0xaf458c07). Note: an included 0x53 revert STILL deducts sponsor quota and charges gas to payer!",
+          "metrics": {
+            "revert_data": "0xaf458c07"
+          }
+        },
+        {
+          "stage": "gas_sizing",
+          "status": "PASS",
+          "detail": "Gas budget OK (gas_limit=150000, intrinsic=21192, buffer=128808)",
+          "metrics": {
+            "intrinsic": 21192,
+            "gas_limit": 150000
+          }
+        }
+      ]
+    }
+  },
+  "onchain_steps": {
+    "kata01_c_spoof_payerdata": {
+      "label": "kata01_c_spoof_payerdata",
+      "tx_hash": "0xae1ca2628a531de3e273a7293fb4c1ccb19431e791dab7dc7cb5140ea81891e5",
+      "gas_limit": 100000,
+      "max_fee_wei": 1000000000,
+      "preflight": {
+        "verdict": "BLOCK",
+        "sender": "0x24495Ba84271e02B09AaaaaE28448A08c78957E5",
+        "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+        "nonce": 1,
+        "summary": "BLOCKED: willPay returned false [ChallengeSponsor.checkPayment=InsufficientBudget (reserve=100000000000000, remaining=0)]",
+        "checks": [
+          {
+            "stage": "envelope",
+            "status": "PASS",
+            "detail": "Valid unsigned 0x53 fields",
+            "metrics": {
+              "sender": "0x24495Ba84271e02B09AaaaaE28448A08c78957E5"
+            }
+          },
+          {
+            "stage": "activation",
+            "status": "PASS",
+            "detail": "Account active (isExist=True, nonce=1, bal=0.019979 PHRS)",
+            "metrics": {
+              "is_exist": true,
+              "onchain_nonce": 1,
+              "balance_wei": 19979000000000000
+            }
+          },
+          {
+            "stage": "fee_floor",
+            "status": "PASS",
+            "detail": "Fee floor OK: maxFee=1.000 Gwei >= baseFee=1.000 Gwei",
+            "metrics": {
+              "max_fee_wei": 1000000000,
+              "base_fee": 1000000000
+            }
+          },
+          {
+            "stage": "registry_water_level",
+            "status": "PASS",
+            "detail": "Registry OK: locked=409.9972 PHRS >= W=400.0000 PHRS, cap=20.000 Gwei (block #34360894)",
+            "metrics": {
+              "locked_wei": 409997157045000000000,
+              "water_level_wei": 400000000000000000000,
+              "cap_price_wei": 20000000000,
+              "block": 34360894
+            }
+          },
+          {
+            "stage": "payer_auth",
+            "status": "FAIL",
+            "detail": "willPay returned false [ChallengeSponsor.checkPayment=InsufficientBudget (reserve=100000000000000, remaining=0)]",
+            "metrics": {
+              "sim_reason": null,
+              "challenge_preview": {
+                "decision_code": 9,
+                "decision": "InsufficientBudget",
+                "approved": false,
+                "reserve_wei": 100000000000000,
+                "remaining_wei": 0
+              }
+            }
+          },
+          {
+            "stage": "inner_call",
+            "status": "PASS",
+            "detail": "Target eth_call succeeded without revert",
+            "metrics": {}
+          },
+          {
+            "stage": "gas_sizing",
+            "status": "PASS",
+            "detail": "Gas budget OK (gas_limit=100000, intrinsic=21712, buffer=78288)",
+            "metrics": {
+              "intrinsic": 21712,
+              "gas_limit": 100000
+            }
+          }
+        ]
+      },
+      "attribution": {
+        "tx_hash": "0xae1ca2628a531de3e273a7293fb4c1ccb19431e791dab7dc7cb5140ea81891e5",
+        "tx_type": 83,
+        "block_number": 34360898,
+        "tx_index": 2,
+        "status": 0,
+        "outcome": "SPONSOR_REJECTED_ON_CHAIN",
+        "sender": "0x24495Ba84271e02B09AaaaaE28448A08c78957E5",
+        "to": "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983",
+        "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+        "gas_used": 29120,
+        "effective_gas_price_wei": 1000000000,
+        "fee_charged_wei": 29120000000000,
+        "sender_delta_wei": -29120000000000,
+        "vault_delta_wei": 0,
+        "fee_bearer": "SENDER_EOA",
+        "explorer_url": "https://atlantic.pharosscan.xyz/tx/0xae1ca2628a531de3e273a7293fb4c1ccb19431e791dab7dc7cb5140ea81891e5",
+        "quota_reserved_wei": null,
+        "quota_remaining_after_log_wei": null,
+        "quota_before_wei": 0,
+        "quota_after_wei": 0,
+        "quota_delta_wei": 0
+      }
+    },
+    "kata01_a_value_tamper": {
+      "label": "kata01_a_value_tamper",
+      "tx_hash": "0xdc8040daeccc75e01bec1b6bff36233921e9202a2275aee35728e382ca98d1b6",
+      "gas_limit": 100000,
+      "max_fee_wei": 1000000000,
+      "preflight": {
+        "verdict": "BLOCK",
+        "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+        "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+        "nonce": 1,
+        "summary": "BLOCKED: willPay returned false [ChallengeSponsor.checkPayment=NonZeroValue (reserve=0, remaining=20000000000000000)]",
+        "checks": [
+          {
+            "stage": "envelope",
+            "status": "PASS",
+            "detail": "Valid unsigned 0x53 fields",
+            "metrics": {
+              "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24"
+            }
+          },
+          {
+            "stage": "activation",
+            "status": "PASS",
+            "detail": "Account active (isExist=True, nonce=1, bal=0.019979 PHRS)",
+            "metrics": {
+              "is_exist": true,
+              "onchain_nonce": 1,
+              "balance_wei": 19979000000000000
+            }
+          },
+          {
+            "stage": "fee_floor",
+            "status": "PASS",
+            "detail": "Fee floor OK: maxFee=1.000 Gwei >= baseFee=1.000 Gwei",
+            "metrics": {
+              "max_fee_wei": 1000000000,
+              "base_fee": 1000000000
+            }
+          },
+          {
+            "stage": "registry_water_level",
+            "status": "PASS",
+            "detail": "Registry OK: locked=409.9972 PHRS >= W=400.0000 PHRS, cap=20.000 Gwei (block #34360908)",
+            "metrics": {
+              "locked_wei": 409997157045000000000,
+              "water_level_wei": 400000000000000000000,
+              "cap_price_wei": 20000000000,
+              "block": 34360908
+            }
+          },
+          {
+            "stage": "payer_auth",
+            "status": "FAIL",
+            "detail": "willPay returned false [ChallengeSponsor.checkPayment=NonZeroValue (reserve=0, remaining=20000000000000000)]",
+            "metrics": {
+              "sim_reason": null,
+              "challenge_preview": {
+                "decision_code": 6,
+                "decision": "NonZeroValue",
+                "approved": false,
+                "reserve_wei": 0,
+                "remaining_wei": 20000000000000000
+              }
+            }
+          },
+          {
+            "stage": "inner_call",
+            "status": "WARN",
+            "detail": "INNER_CALL_REVERT_RISK: execution reverted:  (data=0x). Note: an included 0x53 revert STILL deducts sponsor quota and charges gas to payer!",
+            "metrics": {
+              "revert_data": "0x"
+            }
+          },
+          {
+            "stage": "gas_sizing",
+            "status": "PASS",
+            "detail": "Gas budget OK (gas_limit=100000, intrinsic=21204, buffer=78796)",
+            "metrics": {
+              "intrinsic": 21204,
+              "gas_limit": 100000
+            }
+          }
+        ]
+      },
+      "attribution": {
+        "tx_hash": "0xdc8040daeccc75e01bec1b6bff36233921e9202a2275aee35728e382ca98d1b6",
+        "tx_type": 83,
+        "block_number": 34360916,
+        "tx_index": 0,
+        "status": 0,
+        "outcome": "SPONSOR_REJECTED_ON_CHAIN",
+        "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+        "to": "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983",
+        "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+        "gas_used": 27399,
+        "effective_gas_price_wei": 1000000000,
+        "fee_charged_wei": 27399000000000,
+        "sender_delta_wei": -27399000000000,
+        "vault_delta_wei": 0,
+        "fee_bearer": "SENDER_EOA",
+        "explorer_url": "https://atlantic.pharosscan.xyz/tx/0xdc8040daeccc75e01bec1b6bff36233921e9202a2275aee35728e382ca98d1b6",
+        "quota_reserved_wei": null,
+        "quota_remaining_after_log_wei": null,
+        "quota_before_wei": 20000000000000000,
+        "quota_after_wei": 20000000000000000,
+        "quota_delta_wei": 0
+      }
+    },
+    "kata02_a_approved_app_revert": {
+      "label": "kata02_a_approved_app_revert",
+      "tx_hash": "0xf23bbe18a92b47752ab6a6036b21c785d71818d49cfd3ee7637e02142d4759ca",
+      "gas_limit": 150000,
+      "max_fee_wei": 1000000000,
+      "preflight": {
+        "verdict": "WARN_REVERT_QUOTA_RISK",
+        "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+        "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+        "nonce": 2,
+        "summary": "WARNING: Sponsor willPay=true, but inner target call reverts and would burn sponsor quota/gas if broadcast.",
+        "checks": [
+          {
+            "stage": "envelope",
+            "status": "PASS",
+            "detail": "Valid unsigned 0x53 fields",
+            "metrics": {
+              "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24"
+            }
+          },
+          {
+            "stage": "activation",
+            "status": "PASS",
+            "detail": "Account active (isExist=True, nonce=2, bal=0.019952 PHRS)",
+            "metrics": {
+              "is_exist": true,
+              "onchain_nonce": 2,
+              "balance_wei": 19951601000000000
+            }
+          },
+          {
+            "stage": "fee_floor",
+            "status": "PASS",
+            "detail": "Fee floor OK: maxFee=1.000 Gwei >= baseFee=1.000 Gwei",
+            "metrics": {
+              "max_fee_wei": 1000000000,
+              "base_fee": 1000000000
+            }
+          },
+          {
+            "stage": "registry_water_level",
+            "status": "PASS",
+            "detail": "Registry OK: locked=409.9972 PHRS >= W=400.0000 PHRS, cap=20.000 Gwei (block #34360926)",
+            "metrics": {
+              "locked_wei": 409997157045000000000,
+              "water_level_wei": 400000000000000000000,
+              "cap_price_wei": 20000000000,
+              "block": 34360926
+            }
+          },
+          {
+            "stage": "payer_auth",
+            "status": "PASS",
+            "detail": "willPay returned canonical true [ChallengeSponsor.checkPayment=Approved (reserve=150000000000000, remaining=20000000000000000)]",
+            "metrics": {
+              "sim_reason": null,
+              "challenge_preview": {
+                "decision_code": 0,
+                "decision": "Approved",
+                "approved": true,
+                "reserve_wei": 150000000000000,
+                "remaining_wei": 20000000000000000
+              }
+            }
+          },
+          {
+            "stage": "inner_call",
+            "status": "WARN",
+            "detail": "INNER_CALL_REVERT_RISK: execution reverted:  (data=0xaf458c07). Note: an included 0x53 revert STILL deducts sponsor quota and charges gas to payer!",
+            "metrics": {
+              "revert_data": "0xaf458c07"
+            }
+          },
+          {
+            "stage": "gas_sizing",
+            "status": "PASS",
+            "detail": "Gas budget OK (gas_limit=150000, intrinsic=21192, buffer=128808)",
+            "metrics": {
+              "intrinsic": 21192,
+              "gas_limit": 150000
+            }
+          }
+        ]
+      },
+      "attribution": {
+        "tx_hash": "0xf23bbe18a92b47752ab6a6036b21c785d71818d49cfd3ee7637e02142d4759ca",
+        "tx_type": 83,
+        "block_number": 34360929,
+        "tx_index": 0,
+        "status": 0,
+        "outcome": "SPONSORED_APP_REVERT",
+        "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+        "to": "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983",
+        "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+        "gas_used": 34233,
+        "effective_gas_price_wei": 1000000000,
+        "fee_charged_wei": 34233000000000,
+        "sender_delta_wei": 0,
+        "vault_delta_wei": -34233000000000,
+        "fee_bearer": "SPONSOR_VAULT",
+        "explorer_url": "https://atlantic.pharosscan.xyz/tx/0xf23bbe18a92b47752ab6a6036b21c785d71818d49cfd3ee7637e02142d4759ca",
+        "quota_reserved_wei": 150000000000000,
+        "quota_remaining_after_log_wei": 19850000000000000,
+        "quota_before_wei": 20000000000000000,
+        "quota_after_wei": 19850000000000000,
+        "quota_delta_wei": -150000000000000
+      }
+    },
+    "kata02_a_direct_0x02_willpay": {
+      "label": "kata02_a_direct_0x02_willpay",
+      "tx_hash": "0x0c6e344fd962d4caf98ea6ec4f42315b42a36a2631e8c6139c1a95074075e3fa",
+      "attribution": {
+        "tx_hash": "0x0c6e344fd962d4caf98ea6ec4f42315b42a36a2631e8c6139c1a95074075e3fa",
+        "tx_type": 2,
+        "block_number": 34360940,
+        "tx_index": 0,
+        "status": 1,
+        "outcome": "SELF_PAID_SUCCESS",
+        "sender": "0x745Fb15AA3E33a6B240955B053c971667F3A3f24",
+        "to": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+        "payer": null,
+        "gas_used": 29950,
+        "effective_gas_price_wei": 1000000000,
+        "fee_charged_wei": 29950000000000,
+        "sender_delta_wei": -29950000000000,
+        "vault_delta_wei": null,
+        "fee_bearer": "SENDER_EOA",
+        "explorer_url": "https://atlantic.pharosscan.xyz/tx/0x0c6e344fd962d4caf98ea6ec4f42315b42a36a2631e8c6139c1a95074075e3fa",
+        "quota_reserved_wei": null,
+        "quota_remaining_after_log_wei": null,
+        "quota_before_wei": 19850000000000000,
+        "quota_after_wei": 19850000000000000,
+        "quota_delta_wei": 0
+      }
+    },
+    "step2_b_clean_control": {
+      "label": "step2_b_clean_control",
+      "tx_hash": "0xcc2a924646cf6264b3b28c5e64feb6696c2796fbba6ee0a12d49a50196c3b2ff",
+      "gas_limit": 90000,
+      "max_fee_wei": 1000000000,
+      "preflight": {
+        "verdict": "ALLOW",
+        "sender": "0xB7A6Fc2C9FdD98A3b692b99B114305B9c6114121",
+        "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+        "nonce": 1,
+        "summary": "ALLOW: All 7 preflight checks passed.",
+        "checks": [
+          {
+            "stage": "envelope",
+            "status": "PASS",
+            "detail": "Valid unsigned 0x53 fields",
+            "metrics": {
+              "sender": "0xB7A6Fc2C9FdD98A3b692b99B114305B9c6114121"
+            }
+          },
+          {
+            "stage": "activation",
+            "status": "PASS",
+            "detail": "Account active (isExist=True, nonce=1, bal=0.019979 PHRS)",
+            "metrics": {
+              "is_exist": true,
+              "onchain_nonce": 1,
+              "balance_wei": 19979000000000000
+            }
+          },
+          {
+            "stage": "fee_floor",
+            "status": "PASS",
+            "detail": "Fee floor OK: maxFee=1.000 Gwei >= baseFee=1.000 Gwei",
+            "metrics": {
+              "max_fee_wei": 1000000000,
+              "base_fee": 1000000000
+            }
+          },
+          {
+            "stage": "registry_water_level",
+            "status": "PASS",
+            "detail": "Registry OK: locked=409.9971 PHRS >= W=400.0000 PHRS, cap=20.000 Gwei (block #34360950)",
+            "metrics": {
+              "locked_wei": 409997122812000000000,
+              "water_level_wei": 400000000000000000000,
+              "cap_price_wei": 20000000000,
+              "block": 34360950
+            }
+          },
+          {
+            "stage": "payer_auth",
+            "status": "PASS",
+            "detail": "willPay returned canonical true [ChallengeSponsor.checkPayment=Approved (reserve=90000000000000, remaining=10000000000000000)]",
+            "metrics": {
+              "sim_reason": null,
+              "challenge_preview": {
+                "decision_code": 0,
+                "decision": "Approved",
+                "approved": true,
+                "reserve_wei": 90000000000000,
+                "remaining_wei": 10000000000000000
+              }
+            }
+          },
+          {
+            "stage": "inner_call",
+            "status": "PASS",
+            "detail": "Target eth_call succeeded without revert",
+            "metrics": {}
+          },
+          {
+            "stage": "gas_sizing",
+            "status": "PASS",
+            "detail": "Gas budget OK (gas_limit=90000, intrinsic=21204, buffer=68796)",
+            "metrics": {
+              "intrinsic": 21204,
+              "gas_limit": 90000
+            }
+          }
+        ]
+      },
+      "attribution": {
+        "tx_hash": "0xcc2a924646cf6264b3b28c5e64feb6696c2796fbba6ee0a12d49a50196c3b2ff",
+        "tx_type": 83,
+        "block_number": 34360952,
+        "tx_index": 0,
+        "status": 1,
+        "outcome": "SPONSORED_SUCCESS",
+        "sender": "0xB7A6Fc2C9FdD98A3b692b99B114305B9c6114121",
+        "to": "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983",
+        "payer": "0xfa219F1493D5ee63cEbC266327E40F0A299D431B",
+        "gas_used": 34266,
+        "effective_gas_price_wei": 1000000000,
+        "fee_charged_wei": 34266000000000,
+        "sender_delta_wei": 0,
+        "vault_delta_wei": -34266000000000,
+        "fee_bearer": "SPONSOR_VAULT",
+        "explorer_url": "https://atlantic.pharosscan.xyz/tx/0xcc2a924646cf6264b3b28c5e64feb6696c2796fbba6ee0a12d49a50196c3b2ff",
+        "quota_reserved_wei": 90000000000000,
+        "quota_remaining_after_log_wei": 9910000000000000,
+        "quota_before_wei": 10000000000000000,
+        "quota_after_wei": 9910000000000000,
+        "quota_delta_wei": -90000000000000
+      }
+    }
+  },
+  "invariants": {
+    "kata01_c_spoof_blocked_sender_paid": true,
+    "kata01_a_value_tamper_blocked_sender_paid": true,
+    "kata01_a_budget_intact_after_declines": true,
+    "kata02_revert_burned_quota_and_charged_payer_sender_delta_zero": true,
+    "kata02_upfront_reservation_exceeds_actual_settlement": true,
+    "kata02_direct_0x02_willpay_sender_paid_budget_untouched": true,
+    "b_budget_isolated_from_a_and_c": true,
+    "b_clean_control_succeeded_zero_sender_delta": true,
+    "all_passed": true
+  }
+}

@@ -9,6 +9,7 @@ import {
 import {
   ATLANTIC_RPC_URL,
   CHAIN_CONFIG_ADDRESS,
+  CHALLENGE_SPONSOR_ADDRESS,
   SPONSOR_REGISTRY_ADDRESS,
 } from "./constants.js";
 
@@ -18,6 +19,10 @@ const REGISTRY_ABI = parseAbi([
   "function maxGasPriceOf(address payer) view returns (uint256)",
   "function withdrawalOf(address payer) view returns (uint256 amount, uint64 unlockTime)",
   "function paused() view returns (bool)",
+]);
+const CHALLENGE_ABI = parseAbi([
+  "function remainingBudgetWei(address account) view returns (uint256)",
+  "function granted(address account) view returns (bool)",
 ]);
 const SPONSOR_ABI = parseAbi([
   "function willPay((uint256 chainId,address sender,uint64 nonce,uint64 gasLimit,uint256 maxFeePerGas,uint256 maxPriorityFeePerGas,(address to,uint256 value,bytes data)[] calls,bytes payerData) ctx) returns (bool)",
@@ -68,6 +73,11 @@ export interface RpcLike {
   }): Promise<{ willing: boolean; reason: string }>;
   getTx(txHash: Hex): Promise<Record<string, any> | null>;
   getReceipt(txHash: Hex): Promise<Record<string, any> | null>;
+  readChallengeQuota?(
+    account: Address,
+    tag?: string | number,
+    challengeSponsor?: Address,
+  ): Promise<{ granted: boolean; remainingWei: bigint }>;
 }
 
 function fmtTag(tag: string | number = "latest"): string {
@@ -243,6 +253,21 @@ export class PharosRpc implements RpcLike {
 
   async getReceipt(txHash: Hex): Promise<Record<string, any> | null> {
     return this.call("eth_getTransactionReceipt", [txHash]);
+  }
+
+  async readChallengeQuota(
+    account: Address,
+    tag: string | number = "latest",
+    challengeSponsor: Address = CHALLENGE_SPONSOR_ADDRESS,
+  ): Promise<{ granted: boolean; remainingWei: bigint }> {
+    const cs = getAddress(challengeSponsor);
+    const acct = getAddress(account);
+    const [remRaw, grRaw] = await Promise.all([
+      this.ethCall({ to: cs, data: encodeFunctionData({ abi: CHALLENGE_ABI, functionName: "remainingBudgetWei", args: [acct] }) }, tag),
+      this.ethCall({ to: cs, data: encodeFunctionData({ abi: CHALLENGE_ABI, functionName: "granted", args: [acct] }) }, tag),
+    ]);
+    const [granted] = decodeAbiParameters([{ type: "bool" }], grRaw);
+    return { granted, remainingWei: rawToBigint(remRaw) };
   }
 }
 

@@ -11,8 +11,8 @@
   <div class="wrap">
     <header class="topbar">
       <div class="brand">
-        <h1>pharos-gasguard <span class="pill ok">Atlantic 688689 · v18.0</span></h1>
-        <div class="sub">Live <code>SponsorRegistry</code> Water-Level Monitor, 7-Stage <code>0x53</code> Preflight Guard, and Archive Fee Reconciler</div>
+        <h1>pharos-gasguard <span class="pill ok">Atlantic 688689 · v0.19.0 · PROS</span></h1>
+        <div class="sub">Live <code>SponsorRegistry</code> Water-Level Monitor, 7-Stage <code>0x53</code> Preflight Guard, and 3-Layer <code>ChallengeSponsor</code> Archive Fee Reconciler</div>
       </div>
       <div class="rpc-bar">
         <span id="chainBadge" class="pill">Connecting to Atlantic RPC...</span>
@@ -48,7 +48,7 @@
       <div class="card">
         <h2>Verified Atlantic Testnet Ledger &amp; Live Reconciler</h2>
         <p style="color: var(--muted); margin-top: 0">
-          On Atlantic v18.0, <code>willPay</code>-rejected <code>0x53</code> calls can still land on-chain (<code>status=0</code>, <code>receipt.payer != 0x0</code>) while billing the <strong>sender EOA</strong>. Select a live proof or paste any TX hash to compare <code>blockNumber - 1</code> vs <code>blockNumber</code> balances &amp; vault locks.
+          On Atlantic v0.19.0, both <code>willPay</code>-declined and app-reverted <code>0x53</code> calls land on-chain with <code>status=0</code>. This reconciler separates them using 3-layer forensics: decoded <code>QuotaReserved</code> logs, archive <code>ChallengeSponsor.remainingBudgetWei</code> deltas, and <code>blockNumber - 1</code> vs <code>blockNumber</code> sender/vault balances.
         </p>
         <div class="row" style="margin-bottom: 12px">
           <input id="reconcileTxInput" placeholder="0x... transaction hash" style="flex: 1; min-width: 260px" />
@@ -83,23 +83,23 @@
         <div class="grid-2">
           <div>
             <label>Sender EOA</label>
-            <input id="pfSender" value="0x524d286B9891B2d0f1Db1ad95A4Ad47AA53ea685" />
+            <input id="pfSender" value="0xB7A6Fc2C9FdD98A3b692b99B114305B9c6114121" />
           </div>
           <div>
             <label>Payer (Sponsor Contract)</label>
-            <input id="pfPayer" value="0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356" />
+            <input id="pfPayer" value="0xfa219F1493D5ee63cEbC266327E40F0A299D431B" />
           </div>
           <div>
             <label>Target Contract (<code>to</code>)</label>
-            <input id="pfTo" value="0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78" />
+            <input id="pfTo" value="0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983" />
           </div>
           <div>
             <label>Calldata (<code>data</code>)</label>
-            <input id="pfData" value="0xfe0d94c1000000000000000000000000000000000000000000000000000000000000002a" />
+            <input id="pfData" value="0xa444f5e90000000000000000000000000000000000000000000000000000000000000001" />
           </div>
           <div>
             <label>Gas Limit</label>
-            <input id="pfGasLimit" value="200000" />
+            <input id="pfGasLimit" value="100000" />
           </div>
           <div>
             <label>Max Fee Per Gas (Gwei)</label>
@@ -119,16 +119,16 @@
         <div class="card">
           <h2>Account Activation Check (<code>eth_getProof.isExist</code>)</h2>
           <div class="row" style="margin-bottom: 10px">
-            <input id="statusAddrInput" value="0x524d286B9891B2d0f1Db1ad95A4Ad47AA53ea685" style="flex: 1" />
+            <input id="statusAddrInput" value="0x745Fb15AA3E33a6B240955B053c971667F3A3f24" style="flex: 1" />
             <button id="checkStatusBtn" class="btn">Inspect</button>
           </div>
           <div class="row" style="margin-bottom: 10px">
-            <button class="btn secondary sm status-preset" data-addr="0x524d286B9891B2d0f1Db1ad95A4Ad47AA53ea685">SELF_A</button>
-            <button class="btn secondary sm status-preset" data-addr="0xb15e44a47d589c39279c9fE76d82F67cc4f08a24">SELF_B</button>
-            <button class="btn secondary sm status-preset" data-addr="0xB1388DE84F2E603d532d312B9396E05f7533169A">SELF_C</button>
+            <button class="btn secondary sm status-preset" data-addr="0x745Fb15AA3E33a6B240955B053c971667F3A3f24">cohort_62 A</button>
+            <button class="btn secondary sm status-preset" data-addr="0xB7A6Fc2C9FdD98A3b692b99B114305B9c6114121">cohort_62 B</button>
+            <button class="btn secondary sm status-preset" data-addr="0x24495Ba84271e02B09AaaaaE28448A08c78957E5">cohort_62 C</button>
             <button class="btn secondary sm status-preset" data-addr="0x0000000000000000000000000000000000000042">Unactivated (0x42)</button>
           </div>
-          <pre id="statusOutput" class="box">Click Inspect to query live eth_getProof + WarmupSponsor allowance...</pre>
+          <pre id="statusOutput" class="box">Click Inspect to query live eth_getProof + ChallengeSponsor budget + FaucetSponsor allowance...</pre>
         </div>
 
         <div class="card">

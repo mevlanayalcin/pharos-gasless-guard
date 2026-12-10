@@ -127,7 +127,8 @@ npm test
 | `FaucetSponsor` (`WarmupSponsor`) | `0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356` | [View](https://atlantic.pharosscan.xyz/address/0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356) |
 | `TargetedSponsor` (`CoreSponsor`) | `0x78e4F60a08118F57b63f063bAC296cC38a4adA66` | [View](https://atlantic.pharosscan.xyz/address/0x78e4F60a08118F57b63f063bAC296cC38a4adA66) |
 | `ReferenceCounter` (Companion Deployed) | `0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78` | [View](https://atlantic.pharosscan.xyz/address/0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78) |
-| `GasGuardSponsor` (Companion Deployed) | `0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e` | [View](https://atlantic.pharosscan.xyz/address/0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e) |
+| `GasGuardSponsor` v2 (Parallel-Safe Deployed) | `0x9Bc01B59470421518f2d9d84faA9099CCD643c56` | [View](https://atlantic.pharosscan.xyz/address/0x9Bc01B59470421518f2d9d84faA9099CCD643c56) |
+| `GasGuardSponsor` v1 (Proof #9 Precedence) | `0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e` | [View](https://atlantic.pharosscan.xyz/address/0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e) |
 
 See [SUBMISSION_PROOF.md](SUBMISSION_PROOF.md) for all confirmed Atlantic TX hashes, protocol precedence experiments, and archive balance/vault deltas.
 

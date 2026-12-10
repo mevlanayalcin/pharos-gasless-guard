@@ -172,7 +172,7 @@ def run_preflight(
             CheckResult(
                 "activation",
                 "PASS",
-                f"Account active (isExist={activated}, nonce={onchain_nonce}, bal={sender_bal / 1e18:.6f} PHRS)",
+                f"Account active (isExist={activated}, nonce={onchain_nonce}, bal={sender_bal / 1e18:.6f} PROS)",
                 {"is_exist": activated, "onchain_nonce": onchain_nonce, "balance_wei": sender_bal},
             )
         )
@@ -225,7 +225,7 @@ def run_preflight(
         checks.append(CheckResult("registry_water_level", "FAIL", msg, reg_state))
     elif locked_wei < water_level:
         msg = (
-            f"BELOW_WATER_LEVEL (164): locked={locked_wei / 1e18:.6f} PHRS < W={water_level / 1e18:.6f} PHRS "
+            f"BELOW_WATER_LEVEL (164): locked={locked_wei / 1e18:.6f} PROS < W={water_level / 1e18:.6f} PROS "
             f"(M={max_block_txs}, G={water_level_g}, P={cap_price / 1e9:.4f} Gwei)"
         )
         block_reason = block_reason or msg
@@ -256,7 +256,7 @@ def run_preflight(
             CheckResult(
                 "registry_water_level",
                 "PASS",
-                f"Registry OK: locked={locked_wei / 1e18:.4f} PHRS >= W={water_level / 1e18:.4f} PHRS, cap={cap_price / 1e9:.3f} Gwei (block #{blk_num})",
+                f"Registry OK: locked={locked_wei / 1e18:.4f} PROS >= W={water_level / 1e18:.4f} PROS, cap={cap_price / 1e9:.3f} Gwei (block #{blk_num})",
                 {"locked_wei": locked_wei, "water_level_wei": water_level, "cap_price_wei": cap_price, "block": blk_num},
             )
         )

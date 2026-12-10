@@ -20,7 +20,8 @@ Raw Step 2 structured evidence bundle: [`evidence/step2_challenge_sponsor.json`]
 - **`FaucetSponsor` (Step 1 Warmup):** [`0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356`](https://atlantic.pharosscan.xyz/address/0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356)
 - **`TargetedSponsor` (Public Example):** [`0x78e4F60a08118F57b63f063bAC296cC38a4adA66`](https://atlantic.pharosscan.xyz/address/0x78e4F60a08118F57b63f063bAC296cC38a4adA66)
 - **`ReferenceCounter` (Companion Deployed):** [`0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78`](https://atlantic.pharosscan.xyz/address/0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78) — Deploy TX [`0x29803e79...b95fdff`](https://atlantic.pharosscan.xyz/tx/0x29803e7997b8f8c156dee097bdfa603c84d4c346133f13b82d4a6e630b95fdff)
-- **`GasGuardSponsor` (Companion Deployed):** [`0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e`](https://atlantic.pharosscan.xyz/address/0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e) — Deploy TX [`0xfa282ca8...529ee59d`](https://atlantic.pharosscan.xyz/tx/0xfa282ca8122c0955dfeff70f42b2a7265c22af6aaa8cc9aa4f06f9e4529ee59d)
+- **`GasGuardSponsor` v2 (Parallel-Safe Companion Deployed):** [`0x9Bc01B59470421518f2d9d84faA9099CCD643c56`](https://atlantic.pharosscan.xyz/address/0x9Bc01B59470421518f2d9d84faA9099CCD643c56) — Deploy TX [`0xeda39058...661ec7a`](https://atlantic.pharosscan.xyz/tx/0xeda39058c82c996cc89bce1c008628557ab0d457d56a6e85c5dda5d86661ec7a) (live-verified `ERC-165`, `ISponsor 0x1e0cf379`, and `SenderMismatch` rejection on Atlantic)
+- **`GasGuardSponsor` v1 (Historical Proof #9 Archive):** [`0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e`](https://atlantic.pharosscan.xyz/address/0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e) — Deploy TX [`0xfa282ca8...529ee59d`](https://atlantic.pharosscan.xyz/tx/0xfa282ca8122c0955dfeff70f42b2a7265c22af6aaa8cc9aa4f06f9e4529ee59d)
 
 ---
 

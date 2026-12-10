@@ -6,7 +6,8 @@ const WARMUP_SPONSOR = "0x0873E89858D3B08da1B7Bd63a8846a12FfdB1356";
 const CORE_SPONSOR = "0x78e4F60a08118F57b63f063bAC296cC38a4adA66";
 const CHALLENGE_SPONSOR = "0xfa219F1493D5ee63cEbC266327E40F0A299D431B";
 const REFERENCE_APP = "0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983";
-const GASGUARD_SPONSOR = "0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e";
+const GASGUARD_SPONSOR = "0x9Bc01B59470421518f2d9d84faA9099CCD643c56";
+const GASGUARD_SPONSOR_V1 = "0xfdb65C6C15Fb29665A6fc8305b8e8168CFe9866e";
 const REF_COUNTER = "0xd938d44464Aa6dE4eC2A2A9bDc0eF31c6Fc25B78";
 const COHORT_A = "0x745Fb15AA3E33a6B240955B053c971667F3A3f24";
 const COHORT_B = "0xB7A6Fc2C9FdD98A3b692b99B114305B9c6114121";
@@ -467,7 +468,7 @@ async function runPreflightLive() {
       blockReason = blockReason || m;
       checks.push(["2. activation", "FAIL", m]);
     } else {
-      checks.push(["2. activation", "PASS", `isExist=${active}, nonce=${nonce}, bal=${fmtPhrs(bal, 6)} PHRS`]);
+      checks.push(["2. activation", "PASS", `isExist=${active}, nonce=${nonce}, bal=${fmtPhrs(bal, 6)} PROS`]);
     }
 
     if (maxFeeWei < baseFee) {
@@ -485,7 +486,7 @@ async function runPreflightLive() {
       blockReason = blockReason || m;
       checks.push(["4. registry_water_level", "FAIL", m]);
     } else if (locked < water) {
-      const m = `BELOW_WATER_LEVEL (164): locked=${fmtPhrs(locked, 4)} PHRS < W=${fmtPhrs(water, 2)} PHRS`;
+      const m = `BELOW_WATER_LEVEL (164): locked=${fmtPhrs(locked, 4)} PROS < W=${fmtPhrs(water, 2)} PROS`;
       blockReason = blockReason || m;
       checks.push(["4. registry_water_level", "FAIL", m]);
     } else if (maxFeeWei > onchainCap) {
@@ -493,7 +494,7 @@ async function runPreflightLive() {
       blockReason = blockReason || m;
       checks.push(["4. registry_water_level", "FAIL", m]);
     } else {
-      checks.push(["4. registry_water_level", "PASS", `locked=${fmtPhrs(locked, 4)} >= W=${fmtPhrs(water, 2)} PHRS`]);
+      checks.push(["4. registry_water_level", "PASS", `locked=${fmtPhrs(locked, 4)} >= W=${fmtPhrs(water, 2)} PROS`]);
     }
 
     const wpData = encodeWillPayCall(SEL.willPay, {
@@ -519,7 +520,10 @@ async function runPreflightLive() {
         const remWei = readWordBigInt(chkRes, 2);
         simNote = ` [ChallengeSponsor.checkPayment=${CHALLENGE_DECISIONS[decIdx] ?? decIdx}, reserve=${fmtPhrs(resWei, 6)} PROS, remaining=${fmtPhrs(remWei, 6)} PROS]`;
       } catch {}
-    } else if (payer.toLowerCase() === GASGUARD_SPONSOR.toLowerCase()) {
+    } else if (
+      payer.toLowerCase() === GASGUARD_SPONSOR.toLowerCase() ||
+      payer.toLowerCase() === GASGUARD_SPONSOR_V1.toLowerCase()
+    ) {
       try {
         const simData = encodeWillPayCall(SEL.simulateWillPay, {
           chainId: 688689n, sender, nonce, gasLimit, maxFeePerGas: maxFeeWei, maxPriorityFeePerGas: maxFeeWei,
@@ -703,7 +707,7 @@ function setupTabsAndPresets() {
     { label: "Step 2: C Zero-Budget (BLOCK)", sender: COHORT_C, payer: CHALLENGE_SPONSOR, to: REFERENCE_APP, data: "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001", gas: "100000", fee: "1" },
     { label: "Step 2: A GasLimit>300k (BLOCK)", sender: COHORT_A, payer: CHALLENGE_SPONSOR, to: REFERENCE_APP, data: "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001", gas: "300001", fee: "1" },
     { label: "Step 2: A WrongSelector ping() (BLOCK)", sender: COHORT_A, payer: CHALLENGE_SPONSOR, to: REFERENCE_APP, data: "0x5c36b186", gas: "100000", fee: "1" },
-    { label: "Water Level 164 (BLOCK)", sender: COHORT_A, payer: GASGUARD_SPONSOR, to: REF_COUNTER, data: "0xfe0d94c1000000000000000000000000000000000000000000000000000000000000002a", gas: "200000", fee: "1" },
+    { label: "Water Level 164 (BLOCK)", sender: COHORT_A, payer: GASGUARD_SPONSOR_V1, to: REF_COUNTER, data: "0xfe0d94c1000000000000000000000000000000000000000000000000000000000000002a", gas: "200000", fee: "1" },
     { label: "Unactivated 80004 (BLOCK)", sender: "0x0000000000000000000000000000000000000042", payer: CHALLENGE_SPONSOR, to: REFERENCE_APP, data: "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001", gas: "100000", fee: "1" },
   ];
   document.getElementById("preflightPresets").innerHTML = presets
